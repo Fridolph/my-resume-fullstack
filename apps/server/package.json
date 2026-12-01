@@ -19,6 +19,7 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests=false",
     "test:resume:http": "tsx scripts/resume-http.mjs",
+    "test:user-read:isolated": "bash scripts/test-user-read-isolated.sh",
     "docs:resume": "node scripts/resume-openapi.mjs",
     "test:logging:http": "node scripts/logging-http.mjs",
     "test:logging": "bash scripts/test-logging-isolated.sh",
