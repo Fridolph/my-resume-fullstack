@@ -14,7 +14,7 @@
 
 | 盘点项 / 场景 | Issue | 交付及进入实现的条件 |
 | --- | --- | --- |
-| R01 / F01 查询他人账号 | [#62 用户管理查询授权](https://github.com/Fridolph/my-resume-fullstack/issues/62) | 首项；确认 super_admin + view 的双重授权，保留所有角色 /me 自助读取；详见本轮设计 |
+| R01 / F01 查询他人账号 | [#62 用户管理查询授权](https://github.com/Fridolph/my-resume-fullstack/issues/62) | 首项；Owner 已明确 admin 也可管理查询，待确认可读字段及联系方式搜索范围；保留所有角色 /me 自助读取 |
 | R07 / F06 本人资料 | [#63 资料契约与失败恢复](https://github.com/Fridolph/my-resume-fullstack/issues/63) | 先复现无邮箱只改昵称；确认登录标识/清空规则，再改输入类型与保存，不从响应 nullable 推断输入 |
 | R08 / F03 字段显示 | [#64 六项展示开关](https://github.com/Fridolph/my-resume-fullstack/issues/64) | 确认作者配置入口及“视觉隐藏”和“响应不提供数据”的区别，再做保存刷新/访客/PDF 闭环 |
 | R02 / F04 默认唯一 | [#65 默认简历并发](https://github.com/Fridolph/my-resume-fullstack/issues/65) | 先隔离复现和选择锁/约束；数据库动作另确认，不能只靠事务名称宣称安全 |
@@ -46,4 +46,19 @@
 
 ## 5. 首项确认门
 
-#62 推荐：管理列表/详情仅允许 super_admin 且有 Settings.Users:view；/me 对所有已认证用户保留。现有 admin 权限预设包含 view，因此增加角色限制是产品权限收紧，必须明确确认。设计说明了兼容影响和验证矩阵；确认后从 DAO-053 的第一刀继续，不再重新盘点全项目。
+#62 原“仅超管”候选已被 Owner“admin 也可管理查询，列表脱敏、详情允许完整读取”的决定取代。当前实现为 admin 列表联系方式掩码且不按联系方式搜索，详情完整；超管与本人完整资料。Service 测试已通过，HTTP/数据库矩阵仍待执行。
+
+## 6. 增量方向与实现缺口
+
+Owner 补充的 [Proposal 展示版规划](16_简历Proposal展示版_规划.md) 已单独记录：首屏招聘摘要、岗位匹配、经历成果、能力证据与可选图表，并支持 PDF。它不改变 #62 的当前优先级。
+
+后续应独立跟进三个实现缺口：同类型模块实例在公开展示中丢失；完整能力内容/图表未贯穿公开展示；分享访客缺少 PDF 下载入口。公开数据投影、默认唯一、首页作者、发布版本及分享限制分别继续由 #64～#67 承接，避免重复建单或提前改表。
+
+| 增量任务 | Issue | 依赖与顺序 |
+| --- | --- | --- |
+| 同类型模块实例与标题 | [#75](https://github.com/Fridolph/my-resume-fullstack/issues/75) | 先纠正展示寻址，覆盖公开/分享/admin/PDF；与 #64 的投影规则对齐 |
+| 完整能力与证据展示 | [#76](https://github.com/Fridolph/my-resume-fullstack/issues/76) | 依赖 #75，复用现有完整组件，评分可选 |
+| 分享访客 PDF 入口 | [#77](https://github.com/Fridolph/my-resume-fullstack/issues/77) | 与 #67 对齐授权语义，联合验证 #75/#76 的下载结果 |
+| Proposal 展示版 | [#78](https://github.com/Fridolph/my-resume-fullstack/issues/78) | 先需求/参考样本与模板边界确认，再分网页和 PDF 切片；不挤入 #62 |
+
+当前仍先推进 #62。#75/#76 可在进入新模板前逐项完成，#77 在分享/PDF 链路完善时承接；新增任务不意味着本轮同时实现。
