@@ -41,6 +41,8 @@ export const API_ERROR_CODES = {
    * 创建用户所需的角色尚未初始化。
    */
   USER_ROLE_NOT_FOUND: 'Users.Role:notFound',
+  /** 操作者无权查询用户列表或他人详情。 */
+  USER_VIEW_FORBIDDEN: 'Users.User:viewForbidden',
   /**
    * 操作者没有创建用户的身份或权限。
    */

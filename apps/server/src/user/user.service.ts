@@ -44,6 +44,51 @@ const SAFE_USER_SELECT = {
   updatedAt: true,
 } as const
 
+/**
+ * 管理列表给普通 admin 的投影。
+ *
+ * 列表是批量发现入口，即使详情允许查看联系方式，也不应在列表加载时把整批
+ * 邮箱和手机号暴露给 admin。详情仍使用 `SAFE_USER_SELECT`，因此“列表脱敏、详情完整”
+ * 是服务端字段投影，而不是前端把字段藏起来。
+ */
+const ADMIN_LIST_USER_SELECT = {
+  id: true,
+  username: true,
+  nickname: true,
+  email: true,
+  phone: true,
+  avatar: true,
+  createdAt: true,
+  updatedAt: true,
+} as const
+
+/**
+ * 列表中的联系方式掩码。
+ *
+ * 列表仍保留固定字段形状，便于 admin 表格复用；但只展示有限识别信息。
+ * 邮箱保留首字符与域名，手机号保留国家/地区前缀（若存在）和末四位。
+ * 详情接口不调用此函数，因此“列表脱敏、详情完整”不会依赖前端自行处理。
+ */
+function maskListContact<T extends { email: string | null; phone: string | null }>(user: T): T {
+  const email = user.email
+    ? (() => {
+        const [localPart, domain] = user.email.split('@')
+        if (!domain) return '***'
+        return `${localPart?.slice(0, 1) ?? '*'}***@${domain}`
+      })()
+    : null
+  const phone = user.phone
+    ? (() => {
+        const digits = user.phone.replace(/\D/g, '')
+        const suffix = digits.slice(-4)
+        const prefix = user.phone.startsWith('+') ? user.phone.slice(0, 3) : ''
+        return `${prefix}****${suffix}`
+      })()
+    : null
+
+  return { ...user, email, phone }
+}
+
 @Injectable()
 export class UserService {
   constructor(
@@ -54,9 +99,12 @@ export class UserService {
   /**
    * 查询用户列表并组装分页元数据。
    *
-   * 当前保留模板；后续查询需排除软删除记录，并 select 安全字段。
+   * 管理查询先验证角色和查看权限，再按操作者角色选择列表投影；软删除记录始终排除。
+   * admin 列表保留联系方式字段的稳定形状，但通过掩码降低批量发现风险。
    */
-  async findAll(usersDto: UsersDto) {
+  async findAll(usersDto: UsersDto, currentUser: AuthUser) {
+    this.assertUserViewer(currentUser)
+    const isSuperAdmin = currentUser.roleKeys.includes('super_admin')
     const keyword = usersDto.q?.trim()
     const where: Prisma.UserWhereInput = {
       // 软删用户既不出现也不可读 —— 与其它查询（遍历/审计）同一口径
@@ -66,8 +114,9 @@ export class UserService {
             OR: [
               { username: { contains: keyword, mode: 'insensitive' } },
               { nickname: { contains: keyword, mode: 'insensitive' } },
-              { email: { contains: keyword, mode: 'insensitive' } },
-              { phone: { contains: keyword } },
+              ...(isSuperAdmin
+                ? [{ email: { contains: keyword, mode: 'insensitive' as const } }, { phone: { contains: keyword } }]
+                : []),
             ],
           }
         : {}),
@@ -80,11 +129,16 @@ export class UserService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (usersDto.page - 1) * usersDto.pageSize,
         take: usersDto.pageSize,
-        select: SAFE_USER_SELECT,
+        select: isSuperAdmin ? SAFE_USER_SELECT : ADMIN_LIST_USER_SELECT,
       }),
     ])
 
-    return { items, total, page: usersDto.page, pageSize: usersDto.pageSize }
+    return {
+      items: isSuperAdmin ? items : items.map(item => maskListContact(item)),
+      total,
+      page: usersDto.page,
+      pageSize: usersDto.pageSize,
+    }
   }
 
   /**
@@ -92,7 +146,18 @@ export class UserService {
    *
    * 当前保留模板；不存在与已删除的用户应采用相同的资源不存在语义。
    */
-  async findOne(id: string) {
+  async findOne(id: string, currentUser: AuthUser) {
+    this.assertUserViewer(currentUser)
+    return this.readActiveUser(id)
+  }
+
+  /**
+   * 读取仍在生效的用户安全投影。
+   *
+   * 该私有方法同时服务管理详情与 `/me`：管理入口先通过 `assertUserViewer`，
+   * `/me` 则由认证身份直接指定目标。这样不会把“查他人”的权限误套到本人资料读取。
+   */
+  private async readActiveUser(id: string) {
     const user = await this.prismaService.user.findFirst({
       where: { id, deletedAt: null },
       select: SAFE_USER_SELECT,
@@ -110,7 +175,24 @@ export class UserService {
 
   /** 读**本人**资料。与 `findOne` 同一个安全 select，只是身份来自 Guard 而非路径参数 */
   async findMe(currentUser: AuthUser) {
-    return this.findOne(currentUser.userId)
+    return this.readActiveUser(currentUser.userId)
+  }
+
+  /**
+   * 管理查询要求管理角色和查看权限同时成立。
+   *
+   * 只检查权限会让普通 user 在权限数据误配时获得账号发现能力；只检查角色又会
+   * 绕过显式撤权。授权放在列表/详情真正查询前，避免通过 403/404 差异探测目标。
+   */
+  private assertUserViewer(currentUser: AuthUser): void {
+    const isManager = currentUser.roleKeys.some(roleKey => roleKey === 'admin' || roleKey === 'super_admin')
+    const hasViewPermission = currentUser.permissionKeys.includes(PERMISSION_KEYS.SETTINGS_USERS_VIEW)
+
+    if (!isManager || !hasViewPermission) {
+      throw new ForbiddenException('当前账号无权查询用户', {
+        errorCode: API_ERROR_CODES.USER_VIEW_FORBIDDEN,
+      })
+    }
   }
 
   /**

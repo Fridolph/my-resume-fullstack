@@ -57,16 +57,16 @@ export class UserController {
    * 查询用户列表。
    */
   @Get()
-  findAll(@Query({ schema: listUserSchema }) usersDto: UsersDto) {
-    return this.userService.findAll(usersDto)
+  findAll(@Query({ schema: listUserSchema }) usersDto: UsersDto, @CurrentUser() currentUser: AuthUser) {
+    return this.userService.findAll(usersDto, currentUser)
   }
 
   /**
    * 查询单个用户。
    */
   @Get(':id')
-  findOne(@Param('id', { schema: userIdSchema }) id: string) {
-    return this.userService.findOne(id)
+  findOne(@Param('id', { schema: userIdSchema }) id: string, @CurrentUser() currentUser: AuthUser) {
+    return this.userService.findOne(id, currentUser)
   }
 
   /**

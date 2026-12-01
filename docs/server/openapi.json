@@ -181,7 +181,47 @@
         }
       }
     },
+    "/user/me": {
+      "get": {
+        "tags": ["User"],
+        "summary": "读取本人资料",
+        "description": "任意有效登录角色可读取本人完整安全投影；该路由声明在 /user/{id} 之前。",
+        "operationId": "getMyUserProfile",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/UserProfileSuccess" },
+          "401": { "$ref": "#/components/responses/UnauthorizedError" },
+          "404": { "$ref": "#/components/responses/UserNotFoundError" }
+        }
+      }
+    },
     "/user": {
+      "get": {
+        "tags": ["User"],
+        "summary": "查询用户列表",
+        "description": "要求 admin 或 super_admin 且具备 Settings.Users:view。admin 列表的 email/phone 为掩码值，且 q 不按联系方式匹配；super_admin 返回完整联系方式。",
+        "operationId": "listUsers",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "admin 仅按用户名/昵称；super_admin 另可按邮箱/手机号",
+            "schema": { "type": "string", "maxLength": 80 }
+          }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/UserListSuccess" },
+          "401": { "$ref": "#/components/responses/UnauthorizedError" },
+          "403": { "$ref": "#/components/responses/UserViewForbiddenError" }
+        }
+      },
       "post": {
         "tags": ["User"],
         "summary": "超管创建用户",
@@ -250,6 +290,19 @@
           "description": "用户 cuid"
         }
       ],
+      "get": {
+        "tags": ["User"],
+        "summary": "查询用户详情",
+        "description": "要求 admin 或 super_admin 且具备 Settings.Users:view。已授权的详情返回完整 email/phone；不存在或已删除统一 404。",
+        "operationId": "getManagedUser",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/UserProfileSuccess" },
+          "401": { "$ref": "#/components/responses/UnauthorizedError" },
+          "403": { "$ref": "#/components/responses/UserViewForbiddenError" },
+          "404": { "$ref": "#/components/responses/UserNotFoundError" }
+        }
+      },
       "patch": {
         "tags": ["User"],
         "summary": "修改用户资料",
@@ -1746,6 +1799,10 @@
             "format": "email",
             "nullable": true
           },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
           "avatar": {
             "type": "string",
             "format": "uri",
@@ -1759,6 +1816,20 @@
             "type": "string",
             "format": "date-time"
           }
+        }
+      },
+      "UserListPage": {
+        "type": "object",
+        "required": ["items", "total", "page", "pageSize"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/UserProfile" },
+            "description": "admin 列表中的 email/phone 是服务端掩码值；super_admin 列表为完整值"
+          },
+          "total": { "type": "integer", "minimum": 0 },
+          "page": { "type": "integer", "minimum": 1 },
+          "pageSize": { "type": "integer", "minimum": 1, "maximum": 100 }
         }
       },
       "CreatedUser": {
@@ -6857,6 +6928,33 @@
                   }
                 }
               ]
+            }
+          }
+        }
+      },
+      "UserListSuccess": {
+        "description": "用户列表查询成功",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                { "$ref": "#/components/schemas/ApiSuccess" },
+                { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/UserListPage" } } }
+              ]
+            }
+          }
+        }
+      },
+      "UserViewForbiddenError": {
+        "description": "缺少用户管理查询授权",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": {
+              "code": 403,
+              "data": null,
+              "message": "当前账号无权查询用户",
+              "errorCode": "Users.User:viewForbidden"
             }
           }
         }

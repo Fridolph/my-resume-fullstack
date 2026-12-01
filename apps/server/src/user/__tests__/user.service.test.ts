@@ -3,6 +3,7 @@ import { test } from 'vitest'
 import { UserService } from '../user.service'
 import type { AuthUser } from '../../common/http-context'
 import type { ChangeUserRolesDto, CreateUserDto } from '../dto/user.schema'
+import type { UsersDto } from '../dto/user.schema'
 
 /**
  * 账号与权限域的三个写动作（Issue #56）的**接线**验证。
@@ -29,6 +30,15 @@ const superAdmin: AuthUser = {
 
 /** 只有编辑权限、没有删除权限的身份，用于验证"每个动作各查各的权限" */
 const editorOnly: AuthUser = { ...superAdmin, permissionKeys: ['Settings.Users:edit'] }
+
+const userViewPermission = 'Settings.Users:view'
+const adminViewer: AuthUser = {
+  ...superAdmin,
+  roleKeys: ['admin'],
+  permissionKeys: [userViewPermission],
+}
+const superAdminViewer: AuthUser = { ...superAdmin, permissionKeys: [userViewPermission] }
+const regularUserViewer: AuthUser = { ...adminViewer, roleKeys: ['user'] }
 
 interface AuditCall {
   method: string
@@ -71,6 +81,106 @@ function createService(options: { tx: Record<string, unknown>; role?: unknown; o
 
   return { service, auditCalls, transaction }
 }
+
+const userReadRow = {
+  id: 'u-9',
+  username: 'candidate',
+  nickname: '候选人',
+  email: 'candidate@example.com',
+  phone: '+8613800000000',
+  avatar: 'https://example.com/avatar.png',
+  createdAt: new Date('2026-11-01T00:00:00Z'),
+  updatedAt: new Date('2026-11-02T00:00:00Z'),
+}
+
+/** 让 fake Prisma 遵守 select，测试服务端投影而不是测试替身的整行返回。 */
+function selectUserRow(select: Record<string, boolean>) {
+  return Object.fromEntries(
+    Object.entries(select).map(([key, enabled]) => [
+      key,
+      enabled ? userReadRow[key as keyof typeof userReadRow] : undefined,
+    ]),
+  )
+}
+
+function createReadService(options: { users?: (typeof userReadRow)[]; onFind?: () => void }) {
+  const users = options.users ?? [userReadRow]
+  let lastFindManyArgs: { where?: Record<string, unknown> } | undefined
+  const prismaService = {
+    user: {
+      count: async () => users.length,
+      findMany: async (args: { select: Record<string, boolean>; where?: Record<string, unknown> }) => {
+        lastFindManyArgs = args
+        options.onFind?.()
+        return users.map(() => selectUserRow(args.select))
+      },
+      findFirst: async (args: { select: Record<string, boolean> }) => {
+        options.onFind?.()
+        return users.length ? selectUserRow(args.select) : null
+      },
+    },
+    $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations),
+  }
+  const service = new UserService(prismaService as unknown as PrismaServiceDouble, {} as AuditServiceDouble)
+  return { service, prismaService, getLastFindManyArgs: () => lastFindManyArgs }
+}
+
+test('findAll：admin 列表脱敏且不把邮箱、手机号加入关键词条件', async () => {
+  const { service, getLastFindManyArgs } = createReadService({})
+  const result = await service.findAll({ page: 1, pageSize: 20, q: 'candidate' } as UsersDto, adminViewer)
+
+  assert.deepEqual(result.items[0], {
+    id: userReadRow.id,
+    username: userReadRow.username,
+    nickname: userReadRow.nickname,
+    email: 'c***@example.com',
+    phone: '+86****0000',
+    avatar: userReadRow.avatar,
+    createdAt: userReadRow.createdAt,
+    updatedAt: userReadRow.updatedAt,
+  })
+  assert.deepEqual(getLastFindManyArgs()?.where?.OR, [
+    { username: { contains: 'candidate', mode: 'insensitive' } },
+    { nickname: { contains: 'candidate', mode: 'insensitive' } },
+  ])
+})
+
+test('findOne：admin 详情允许联系方式，super_admin 列表保留完整投影', async () => {
+  const { service } = createReadService({})
+  const detail = await service.findOne('u-9', adminViewer)
+  const list = await service.findAll({ page: 1, pageSize: 20 } as UsersDto, superAdminViewer)
+
+  assert.equal(detail.email, userReadRow.email)
+  assert.equal(detail.phone, userReadRow.phone)
+  assert.equal(list.items[0]?.email, userReadRow.email)
+  assert.equal(list.items[0]?.phone, userReadRow.phone)
+})
+
+test('findAll/findOne：user 或缺少 view 权限时先拒绝，不执行目标查询', async () => {
+  let queried = false
+  const { service } = createReadService({ onFind: () => (queried = true) })
+
+  await assert.rejects(service.findAll({ page: 1, pageSize: 20 } as UsersDto, regularUserViewer), {
+    status: 403,
+  })
+  await assert.rejects(service.findOne('u-9', { ...adminViewer, permissionKeys: [] }), { status: 403 })
+  await assert.rejects(
+    service.findAll({ page: 1, pageSize: 20 } as UsersDto, { ...superAdminViewer, permissionKeys: [] }),
+    {
+      status: 403,
+    },
+  )
+  assert.equal(queried, false)
+})
+
+test('findMe：所有角色继续读取本人完整资料，不经过管理查询授权', async () => {
+  const { service } = createReadService({})
+
+  const result = await service.findMe({ ...regularUserViewer, permissionKeys: [] })
+
+  assert.equal(result.email, userReadRow.email)
+  assert.equal(result.phone, userReadRow.phone)
+})
 
 const createdUserRow = {
   id: 'u-new',

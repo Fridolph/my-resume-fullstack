@@ -7,7 +7,7 @@ import { z } from 'zod'
 export const listUserSchema = z.strictObject({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  /** 关键词：用户名 / 昵称 / 邮箱 / 手机任一项包含即可 */
+  /** 关键词：admin 按用户名/昵称；super_admin 另可按邮箱/手机号匹配 */
   q: z.string().trim().max(80).optional(),
 })
 
