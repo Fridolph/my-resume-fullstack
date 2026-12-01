@@ -192,7 +192,8 @@ PORT=4049
 ## 常用脚本
 
 ```bash
-# 首次：起本地 PostgreSQL（Docker；数据存在 named volume 里）
+# 首次：按 docs/dev/17_项目本地数据库.md 准备本机凭据后起库
+# PostgreSQL 18 / 127.0.0.1:55432 / 项目 .local/postgres/ 持久化
 docker compose up -d
 
 pnpm dev             # 启动 web、admin、api 三端
@@ -205,6 +206,8 @@ pnpm format          # 使用 Oxfmt 格式化代码和文档
 pnpm format:check    # 检查格式，不写入文件
 pnpm test            # 运行各 package 的测试
 ```
+
+数据库备份、恢复、连接切换和回退见 [项目本地数据库](./docs/dev/17_项目本地数据库.md)。已有公共数据库不会自动迁移；不要把空库初始化当成迁移完成。
 
 推荐在提交前执行：
 
