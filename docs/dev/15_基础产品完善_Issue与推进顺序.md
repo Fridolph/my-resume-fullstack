@@ -18,7 +18,7 @@
 | R07 / F06 本人资料 | [#63 资料契约与失败恢复](https://github.com/Fridolph/my-resume-fullstack/issues/63) | 差量保存已自测；当前补头像操作保留输入、关联重试与读取失败恢复，见 [DAO-056](../../dao/tasks/DAO-056-头像保存与资料失败恢复.md)；真实写入仍需验证 |
 | R08 / F03 字段显示 | [#64 六项展示开关](https://github.com/Fridolph/my-resume-fullstack/issues/64) | `review-ready`，Owner 已实看通过并授权提交推送；只控制网页/PDF 呈现、公开 API 保留原数据；实施与证据见 [DAO-057](../../dao/tasks/DAO-057-六项展示开关设计与闭环.md) |
 | R02 / F04 默认唯一 | [#65 默认简历并发](https://github.com/Fridolph/my-resume-fullstack/issues/65) | `done`：工作区锁与 ReadCommitted、临时真库交错/审计回滚及 HTTP 已验证，2026-12-04 合入 dev；见 [DAO-058](../../dao/tasks/DAO-058-默认简历并发唯一性.md)，不改表或修复日常数据 |
-| R03 / F04 首页归属 | [#66 首页作者选择](https://github.com/Fridolph/my-resume-fullstack/issues/66) | 确认个人站指定作者或多作者平台；不靠无依据排序选作者 |
+| R03 / F04 首页归属 | [#66 首页作者选择](https://github.com/Fridolph/my-resume-fullstack/issues/66) | 已形成 [候选设计](../server/11_个人站首页作者规则_设计.md)，建议稳定 userId 后端绑定个人站作者，不可用时不回退他人；待 Owner 确认，不靠排序选作者 |
 | R04/R05 / F04 公开承诺 | [#67 发布与分享语义](https://github.com/Fridolph/my-resume-fullstack/issues/67) | 确认保存是否即时更新公开内容、链接限制作用范围；可能只需明确文档/提示，不能自动扩成快照开发 |
 | R06 / F04 SEO | [#68 收录开关或明确延期](https://github.com/Fridolph/my-resume-fullstack/issues/68) | 依赖 #66/#67；若实施持久化字段先确认迁移，若延期记录决定和当前限制 |
 | R09 / F02 工作入口 | [#69 Dashboard 真实化](https://github.com/Fridolph/my-resume-fullstack/issues/69) | 用现有简历数据/有效入口取代假数据，或明确 Demo；先确认最小页面方案，不扩统计后台 |
