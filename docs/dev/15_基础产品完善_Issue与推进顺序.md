@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | R01 / F01 查询他人账号 | [#62 用户管理查询授权](https://github.com/Fridolph/my-resume-fullstack/issues/62) | 首项；已按 Owner 确认完成 admin 列表脱敏/详情完整及角色权限矩阵；隔离 HTTP 通过，待集成 dev |
 | R07 / F06 本人资料 | [#63 资料契约与失败恢复](https://github.com/Fridolph/my-resume-fullstack/issues/63) | 差量保存已自测；当前补头像操作保留输入、关联重试与读取失败恢复，见 [DAO-056](../../dao/tasks/DAO-056-头像保存与资料失败恢复.md)；真实写入仍需验证 |
-| R08 / F03 字段显示 | [#64 六项展示开关](https://github.com/Fridolph/my-resume-fullstack/issues/64) | 确认作者配置入口及“视觉隐藏”和“响应不提供数据”的区别，再做保存刷新/访客/PDF 闭环 |
+| R08 / F03 字段显示 | [#64 六项展示开关](https://github.com/Fridolph/my-resume-fullstack/issues/64) | 当前候选与实际调用链见 [DAO-057](../../dao/tasks/DAO-057-六项展示开关设计与闭环.md)；确认入口、保存方式及视觉隐藏/数据投影后实现 |
 | R02 / F04 默认唯一 | [#65 默认简历并发](https://github.com/Fridolph/my-resume-fullstack/issues/65) | 先隔离复现和选择锁/约束；数据库动作另确认，不能只靠事务名称宣称安全 |
 | R03 / F04 首页归属 | [#66 首页作者选择](https://github.com/Fridolph/my-resume-fullstack/issues/66) | 确认个人站指定作者或多作者平台；不靠无依据排序选作者 |
 | R04/R05 / F04 公开承诺 | [#67 发布与分享语义](https://github.com/Fridolph/my-resume-fullstack/issues/67) | 确认保存是否即时更新公开内容、链接限制作用范围；可能只需明确文档/提示，不能自动扩成快照开发 |
