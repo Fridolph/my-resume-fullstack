@@ -14,7 +14,6 @@ interface UserMenuProps {
 
 const props = withDefaults(defineProps<UserMenuProps>(), { collapsed: false })
 
-const toast = useToast()
 const { user, isAuthed, signOut } = useAuthState()
 
 const displayName = computed(() => user.value?.name ?? '未登录')
@@ -32,23 +31,17 @@ const items = computed<DropdownMenuItem[][]>(() => [
   // 第二组：账号相关
   [
     {
-      label: 'My account',
+      label: '个人资料',
       icon: 'i-lucide-user-round',
-      onSelect: () => {
-        toast.add({
-          title: 'My account',
-          description: 'TODO: 接入账号详情页/弹窗',
-          color: 'info',
-        })
-      },
+      to: '/settings/user',
     },
-    { label: 'Settings', icon: 'i-lucide-settings-2', to: '/settings' },
+    { label: '系统设置', icon: 'i-lucide-settings-2', to: '/settings' },
   ],
   // 第三组：登录 / 退出（按当前会话状态二选一）
   [
     isAuthed.value
-      ? { label: 'Sign out', icon: 'i-lucide-log-out', color: 'error' as const, onSelect: handleSignOut }
-      : { label: 'Sign in', icon: 'i-lucide-log-in', to: '/login' },
+      ? { label: '退出系统', icon: 'i-lucide-log-out', color: 'error' as const, onSelect: handleSignOut }
+      : { label: '登录系统', icon: 'i-lucide-log-in', to: '/login' },
   ],
 ])
 </script>

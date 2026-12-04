@@ -3,13 +3,13 @@ import { settingsNavigation } from '../config/settings-navigation'
 const mobileNavigation = settingsNavigation.filter(item => item.type !== 'label')
 
 /**
- * Settings 父页：在 has-sidebar 布局内再叠一层「二级左侧 sidebar」。
+ * 系统设置父页：在 has-sidebar 布局内再叠一层「二级左侧 sidebar」。
  * - 左侧：settingsNavigation 二级导航
- * - 右侧：<NuxtPage /> 渲染子页面（/settings/company、/settings/team …）
+ * - 右侧：<NuxtPage /> 渲染个人资料、PDF 与打印预设
  */
 definePageMeta({
   layout: 'has-sidebar',
-  title: 'Settings',
+  title: '系统设置',
 })
 </script>
 
@@ -17,7 +17,7 @@ definePageMeta({
   <section class="flex min-h-0 flex-1">
     <aside class="hidden w-60 shrink-0 border-r border-default bg-default lg:block">
       <div class="p-0 mt-3 pl-3">
-        <h2 class="text-lg font-semibold tracking-tight text-highlighted">Settings</h2>
+        <h2 class="text-lg font-semibold tracking-tight text-highlighted">系统设置</h2>
       </div>
 
       <UNavigationMenu

@@ -14,15 +14,15 @@
 
 | 盘点项 / 场景 | Issue | 交付及进入实现的条件 |
 | --- | --- | --- |
-| R01 / F01 查询他人账号 | [#62 用户管理查询授权](https://github.com/Fridolph/my-resume-fullstack/issues/62) | 首项；Owner 已明确 admin 也可管理查询，待确认可读字段及联系方式搜索范围；保留所有角色 /me 自助读取 |
-| R07 / F06 本人资料 | [#63 资料契约与失败恢复](https://github.com/Fridolph/my-resume-fullstack/issues/63) | 先复现无邮箱只改昵称；确认登录标识/清空规则，再改输入类型与保存，不从响应 nullable 推断输入 |
+| R01 / F01 查询他人账号 | [#62 用户管理查询授权](https://github.com/Fridolph/my-resume-fullstack/issues/62) | 首项；已按 Owner 确认完成 admin 列表脱敏/详情完整及角色权限矩阵；隔离 HTTP 通过，待集成 dev |
+| R07 / F06 本人资料 | [#63 资料契约与失败恢复](https://github.com/Fridolph/my-resume-fullstack/issues/63) | 差量保存已自测；当前补头像操作保留输入、关联重试与读取失败恢复，见 [DAO-056](../../dao/tasks/DAO-056-头像保存与资料失败恢复.md)；真实写入仍需验证 |
 | R08 / F03 字段显示 | [#64 六项展示开关](https://github.com/Fridolph/my-resume-fullstack/issues/64) | 确认作者配置入口及“视觉隐藏”和“响应不提供数据”的区别，再做保存刷新/访客/PDF 闭环 |
 | R02 / F04 默认唯一 | [#65 默认简历并发](https://github.com/Fridolph/my-resume-fullstack/issues/65) | 先隔离复现和选择锁/约束；数据库动作另确认，不能只靠事务名称宣称安全 |
 | R03 / F04 首页归属 | [#66 首页作者选择](https://github.com/Fridolph/my-resume-fullstack/issues/66) | 确认个人站指定作者或多作者平台；不靠无依据排序选作者 |
 | R04/R05 / F04 公开承诺 | [#67 发布与分享语义](https://github.com/Fridolph/my-resume-fullstack/issues/67) | 确认保存是否即时更新公开内容、链接限制作用范围；可能只需明确文档/提示，不能自动扩成快照开发 |
 | R06 / F04 SEO | [#68 收录开关或明确延期](https://github.com/Fridolph/my-resume-fullstack/issues/68) | 依赖 #66/#67；若实施持久化字段先确认迁移，若延期记录决定和当前限制 |
 | R09 / F02 工作入口 | [#69 Dashboard 真实化](https://github.com/Fridolph/my-resume-fullstack/issues/69) | 用现有简历数据/有效入口取代假数据，或明确 Demo；先确认最小页面方案，不扩统计后台 |
-| R09 / 跨模块承诺 | [#70 帮助与有效入口](https://github.com/Fridolph/my-resume-fullstack/issues/70) | 帮助、注册/找回、AI 回退、Demo 导航分片处理；公开说明依赖 #67 |
+| R09 / 跨模块承诺 | [#70 帮助与有效入口](https://github.com/Fridolph/my-resume-fullstack/issues/70) | 导航切片已自测、待 Owner 界面验收，见 [DAO-055](../../dao/tasks/DAO-055-管理端业务导航清理.md)；帮助、注册/找回、AI 回退仍待分片处理，公开说明依赖 #67 |
 | R08 / F03/F06 素材 | [#71 素材与外链闭环](https://github.com/Fridolph/my-resume-fullstack/issues/71) | 先确认需要的图片位置与外链行为；复用 #46 上传，不做导入/对象存储/清理系统 |
 | API 交付 | [#72 OpenAPI 与模块契约](https://github.com/Fridolph/my-resume-fullstack/issues/72) | 按模块补齐 40 条路由及字段/权限/示例；各修复先同步自己的接口，不等此单一次补完 |
 | V01/V02 回归入口 | [#73 HTTP 回归脚本](https://github.com/Fridolph/my-resume-fullstack/issues/73) | 对齐硬删除和当前 CRUD/冲突/隔离；执行前明确测试环境和数据清理；避免与验证窗口同时修改 |
@@ -46,7 +46,7 @@
 
 ## 5. 首项确认门
 
-#62 原“仅超管”候选已被 Owner“admin 也可管理查询，列表脱敏、详情允许完整读取”的决定取代。当前实现为 admin 列表联系方式掩码且不按联系方式搜索，详情完整；超管与本人完整资料。Service 测试已通过，HTTP/数据库矩阵仍待执行。
+#62 原“仅超管”候选已被 Owner“admin 也可管理查询，列表脱敏、详情允许完整读取”的决定取代。当前实现为 admin 列表联系方式掩码且不按联系方式搜索，详情完整；超管与本人完整资料。Service/Controller 和隔离 HTTP/数据库矩阵已通过，Issue #62 已关闭；`92aaf40` 尚未合入 dev。
 
 ## 6. 增量方向与实现缺口
 
@@ -61,4 +61,4 @@ Owner 补充的 [Proposal 展示版规划](16_简历Proposal展示版_规划.md)
 | 分享访客 PDF 入口 | [#77](https://github.com/Fridolph/my-resume-fullstack/issues/77) | 与 #67 对齐授权语义，联合验证 #75/#76 的下载结果 |
 | Proposal 展示版 | [#78](https://github.com/Fridolph/my-resume-fullstack/issues/78) | 先需求/参考样本与模板边界确认，再分网页和 PDF 切片；不挤入 #62 |
 
-当前仍先推进 #62。#75/#76 可在进入新模板前逐项完成，#77 在分享/PDF 链路完善时承接；新增任务不意味着本轮同时实现。
+#62 分支交付已完成；2026-12-04 本窗口转入 #63 第一片，Owner 已确认暂不支持清空已有邮箱，见 [DAO-054](../../dao/tasks/DAO-054-本人资料按变更保存.md)。#75/#76 可在进入新模板前逐项完成，#77 在分享/PDF 链路完善时承接；新增任务不意味着本轮同时实现。

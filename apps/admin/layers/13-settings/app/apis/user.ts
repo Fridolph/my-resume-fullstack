@@ -10,7 +10,17 @@ export interface MyProfile {
   updatedAt: string
 }
 
-export type ProfileUpdateInput = Partial<Pick<MyProfile, 'username' | 'nickname' | 'email' | 'phone' | 'avatar'>>
+/**
+ * PATCH 输入独立于读取投影：省略表示保留，只有支持清空的字段接受 null。
+ * 用户名和邮箱作为登录标识，当前不能清空；响应中的 null 仅表示历史上未设置。
+ */
+export interface ProfileUpdateInput {
+  username?: string
+  nickname?: string | null
+  email?: string
+  phone?: string | null
+  avatar?: string | null
+}
 
 /**
  * 本人资料接口。

@@ -39,8 +39,6 @@ apps/admin/
 │   └── app.vue                 # UApp + <NuxtLayout><NuxtPage /></NuxtLayout>
 └── layers/                     # Nuxt Layers（自动发现，见 docs/web/03_Layers_分层约定.md）
     ├── 11-resume/              # app/pages/resume/*（简历编辑域：草稿 / 布局 / 主题 / 版本）
-    ├── 11-projects/            # 模板遗留 demo：app/pages/projects/*（去留待定）
-    ├── 12-teams/               # 模板遗留 demo：app/pages/team/*（去留待定）
     ├── 13-settings/            # app/config/settings-navigation.ts + app/pages/settings*（二级侧栏）
     └── 20-comps/               # app/pages/comps/*（demo：modal / loaders / tour / permission-wrapper / pdf-review / …）
 ```
@@ -78,17 +76,21 @@ apps/admin/
 - 布局：`AuthSplitLayout`，`image-side="left" | "right"` 控制背景图在左/右。
 - 表单：`AuthLoginForm`（组件 `LoginForm.vue`），提交 `emit("submit", { email, password })`，**未接后端**；接入时替换 `pages/login.vue` 的 `handleSubmit` 为 auth mutation 并 `navigateTo("/")`。
 
-## Settings 二级导航
+## 系统设置与头像菜单
 
-Settings 迁入 `layers/13-settings`：父页 `settings.vue`（`layout: "has-sidebar"`）内叠一层**二级左侧 sidebar**，右侧 `<NuxtPage />` 渲染子页。
+系统设置位于 `layers/13-settings`：父页 `settings.vue`（`layout: "has-sidebar"`）内叠一层**二级左侧 sidebar**，右侧 `<NuxtPage />` 渲染子页；移动端以快捷按钮呈现相同入口。
 
 ```
-/settings            → 重定向到 /settings/company
-/settings/company    → company.vue
-/settings/team       → team.vue
+/settings               → 重定向到 /settings/user
+/settings/user          → 个人资料（账号分组，登录后可编辑本人资料）
+/settings/print-config  → PDF 与打印预设（简历分组，沿用配置权限）
 ```
 
 二级导航项在 `layers/13-settings/app/config/settings-navigation.ts` 声明；`type: "label"` 是分组标题。新增子页 = 加 `.vue` 文件 + 补一条导航。
+
+左下角头像菜单依次为“个人资料 / 系统设置 / 退出系统”；前两项分别跳转 `/settings/user`、`/settings`，退出沿用清除本地会话并跳转登录页。
+
+主侧栏保留简历业务、Comps 组件示例与 Demos 功能示例。Company、Team、Projects 模板占位导航和页面已移除，旧地址返回 404，不作为产品功能展示。
 
 ## Comps 组件库（demo）
 

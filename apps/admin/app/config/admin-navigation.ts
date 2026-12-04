@@ -34,15 +34,13 @@ export const adminNavigation: AdminNavigationItem[] = [
     to: '/audit',
   },
   {
-    // 设置里的子项：**我的资料**改的是账号本身，其余是项目配置 ——
+    // 设置里的子项：个人资料改的是账号本身，打印预设改的是简历配置 ——
     // 混在一起会让"改个昵称"也要求配置权限，权限面就错了。
-    label: 'Settings',
+    label: '系统设置',
     icon: 'i-lucide-settings-2',
     children: [
-      { label: '我的资料', to: '/settings/user' },
-      { label: 'Company profile', to: '/settings/company' },
-      { label: 'Team', to: '/settings/team' },
-      { label: 'Print config', to: '/settings/print-config' },
+      { label: '个人资料', to: '/settings/user' },
+      { label: 'PDF 与打印预设', to: '/settings/print-config' },
     ],
   },
   {
@@ -61,14 +59,10 @@ export const adminNavigation: AdminNavigationItem[] = [
     ],
   },
   {
-    // 模板示例（原一级 Projects / Team）与功能 demo 折叠在同一个入口下
+    // 保留可运行的功能示例；没有业务实现的模板占位页不列入导航。
     label: 'Demos',
     icon: 'i-lucide-flask-conical',
     children: [
-      { label: 'Projects demo', to: '/projects' },
-      { label: 'Projects recent', to: '/projects/recent' },
-      { label: 'Team members', to: '/team/members' },
-      { label: 'Team roles', to: '/team/roles' },
       { label: 'PDF review', to: '/demos/pdf-review' },
       { label: 'Plugins', to: '/demos/plugins' },
       { label: 'Utils', to: '/demos/utils' },
