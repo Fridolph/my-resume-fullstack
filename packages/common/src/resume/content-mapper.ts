@@ -184,13 +184,14 @@ export function toResumeContent(document: ResumeDocument, target?: ResumeSection
       const definition = getSectionDefinition(key)
       // 自定义模块**没有固定名字**：它的显示名与图标一律取实例自己的字段
       // （「自定义模块」这个词只是新增时的默认模板，不是它的名字）。
-      // 预设模块则相反 —— 名字来自共享定义，用户不通过 title 改它。
+      // 预设模块也使用实例自己的 title：同类型模块可以有不同语义（例如「商业项目」与「开源项目」），
+      // 因此不能再用共享定义的固定 label 覆盖实例标题。
       const isCustom = section.type === 'custom'
 
       return {
         id: section.id,
         key,
-        label: isCustom ? section.title : (definition?.label ?? section.title),
+        label: section.title || definition?.label || key,
         icon: isCustom ? (section.icon ?? 'i-lucide-shapes') : (definition?.icon ?? 'i-lucide-file-text'),
         description: section.description,
       }
@@ -250,6 +251,17 @@ export function toResumeContent(document: ResumeDocument, target?: ResumeSection
       })),
     footerNote: document.content.footer.note,
   }
+}
+
+/**
+ * 为展示容器建立「模块实例 id → 展示内容」索引。
+ *
+ * 同一种模块允许多个实例时，单份 `ResumeContent` 无法表达它们各自的数组内容；
+ * 每个实例都必须以自己的 `section.id` 作为转换目标。公开页、admin 预览和其它只读
+ * 渲染入口共用这个索引，避免某个入口重新退回“按 type 取第一个”的旧行为。
+ */
+export function toResumeContentBySection(document: ResumeDocument): ReadonlyMap<string, ResumeContent> {
+  return new Map(document.content.sections.map(section => [section.id, toResumeContent(document, section)]))
 }
 
 /**

@@ -30,6 +30,7 @@ import ResumeSectionTray from './ResumeSectionTray.vue'
  */
 const props = defineProps<{
   content: ResumeContent
+  contentBySection: ReadonlyMap<string, ResumeContent>
   config: ResumeDisplayConfig
   editable?: boolean
 }>()
@@ -198,6 +199,7 @@ watch(
             :slot-key="slot"
             :items="summariesOf(columns[slot])"
             :content="content"
+            :content-by-section="contentBySection"
             :options="config.options"
             :theme="config.theme"
             :variant="config.style.id"

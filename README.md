@@ -38,6 +38,8 @@ bash apps/server/scripts/test-resume-isolated.sh
 
 默认简历并发回归（#65）：`bash apps/server/scripts/test-resume-default-isolated.sh`。使用新建临时 PostgreSQL（55435）和 API（4061），只应用已有迁移，创建合成数据，验证 Service 确定性交错、跨作者锁隔离、审计回滚和真实 HTTP。退出清理实例和临时目录，拒绝复用已占用端口；不读取 `.env` 或连接日常库。三个事务沿用表结构与 API，先锁作者工作区并显式采用 ReadCommitted。新增测试文件可独立撤回；回退应用锁无需逆迁移，但会恢复并发风险。修复前复现模式 `--reproduce-before-fix` 只适用于旧 Service 构建，不能在新实现上当作通过测试。证据见 [DAO-058](./dao/tasks/DAO-058-默认简历并发唯一性.md)。
 
+模块实例展示（#75）：`@rs/common` 的 `toResumeContentBySection(document)` 返回按实例 ID 索引的只读展示内容。web 公开/分享与 admin 预览按 ID 消费，模块标题使用实例 `title`，避免同类型项目内容串用。没有新增目录、持久化字段或 HTTP 契约；回退映射与调用方接线即可撤销，但会恢复旧展示缺陷。验证与待验收边界见 [DAO-054 模块实例展示](./dao/tasks/DAO-054-简历模块实例展示.md)。
+
 ## 项目主线与推进方式
 
 主线是**先用熟悉的技术栈把 `my-resume` 的功能与页面逐模块实现出来**（Nuxt 4 + Nuxt UI + layers + `@pinia/colada`，NestJS + Prisma + PostgreSQL + Redis），再把验证过的结论带回 `my-resume` 仓，用 React + Next.js + Python 重做同一套功能，形成“先熟后生”的学习闭环。

@@ -27,6 +27,7 @@ defineProps<{
   slotKey: ResumeSlotKey
   items: ResumeSectionSummary[]
   content: ResumeContent
+  contentBySection: ReadonlyMap<string, ResumeContent>
   options: ResumeDisplayOptions
   theme: ResumeThemeConfig
   /** 风格变体：原样透传给区块组件 */
@@ -93,7 +94,7 @@ const emit = defineEmits<{
       <component
         :is="resumeSectionComponents[item.key]"
         :section="item"
-        :content="content"
+        :content="contentBySection.get(item.id) ?? content"
         :options="options"
         :theme="theme"
         :variant="variant"

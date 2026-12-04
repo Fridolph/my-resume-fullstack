@@ -26,8 +26,10 @@ const props = defineProps<{
   document: ResumeDocument
   /** 生效的展示配置（由调用方给：可能叠了本机覆盖） */
   config: ResumeDisplayConfig
-  /** 生效的内容（由调用方给） */
+  /** 默认内容（保留给容器级兼容调用） */
   content: ResumeContent
+  /** 按文档实例 id 定位的内容；同类型模块不得共享同一份展示数组。 */
+  contentBySection: ReadonlyMap<string, ResumeContent>
   /**
    * 是否可编辑（就地拖拽 / 上下移动 / 隐藏 / 编辑内容）。
    *
@@ -43,6 +45,7 @@ const emit = defineEmits<{ hide: [id: string]; edit: [id: string] }>()
 <template>
   <ResumePageContainer
     :content="content"
+    :content-by-section="contentBySection"
     :config="config"
     :editable="editable === true"
     @hide="emit('hide', $event)"

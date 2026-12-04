@@ -7,6 +7,8 @@ import {
   changeCapabilityScale,
   saveResumeDraftSchema,
   resumeIdSchema,
+  toResumeContent,
+  toResumeContentBySection,
 } from '../../src/index.js'
 import { resumeFixture } from '../fixtures/resume.js'
 
@@ -35,6 +37,62 @@ test('通用职业分组、未评分及有效零分均完整承接', () => {
   assert.equal(resumeDocumentSchema.parse(document).content.sections[1].data.dimensions[0].score, null)
   document.content.sections[1].data.dimensions[0].score = 0
   assert.equal(resumeDocumentSchema.parse(document).content.sections[1].data.dimensions[0].score, 0)
+})
+
+test('同类型模块按实例 id 独立映射内容与标题', () => {
+  const document = resumeFixture()
+  const projects = [
+    {
+      id: 'projects-company',
+      type: 'projects' as const,
+      title: '商业项目',
+      data: {
+        items: [
+          {
+            id: 'company-project',
+            name: '客户平台',
+            date: { mode: 'custom' as const, text: '2024' },
+            role: '全栈开发',
+            features: [],
+            highlights: [{ id: 'company-highlight', text: '交付核心流程' }],
+            tech: [],
+          },
+        ],
+      },
+    },
+    {
+      id: 'projects-open-source',
+      type: 'projects' as const,
+      title: '开源项目',
+      data: {
+        items: [
+          {
+            id: 'open-source-project',
+            name: 'Agent 工具链',
+            date: { mode: 'custom' as const, text: '2025' },
+            role: '维护者',
+            features: [],
+            highlights: [{ id: 'open-source-highlight', text: '沉淀可复用能力' }],
+            tech: [],
+          },
+        ],
+      },
+    },
+  ]
+  document.content.sections.push(...projects)
+  document.display.sections.order.push('projects-company', 'projects-open-source')
+
+  const first = toResumeContent(document, projects[0])
+  const second = toResumeContent(document, projects[1])
+
+  assert.equal(first.sections.find(section => section.id === 'projects-company')?.label, '商业项目')
+  assert.equal(second.sections.find(section => section.id === 'projects-open-source')?.label, '开源项目')
+  assert.equal(first.projects[0].name, '客户平台')
+  assert.equal(second.projects[0].name, 'Agent 工具链')
+  assert.notEqual(first.projects[0].name, second.projects[0].name)
+  const contentBySection = toResumeContentBySection(document)
+  assert.equal(contentBySection.get('projects-company')?.projects[0].name, '客户平台')
+  assert.equal(contentBySection.get('projects-open-source')?.projects[0].name, 'Agent 工具链')
 })
 
 for (const [name, change] of [

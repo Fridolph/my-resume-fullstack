@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { resumeEditSegments, toResumeContent, type ResumeDocument } from '@rs/common'
+import { resumeEditSegments, toResumeContent, toResumeContentBySection, type ResumeDocument } from '@rs/common'
 import { resumeDisplayMock } from '#layers/public-resume/app/mock/resume-display'
 import { createResumeDraftApi } from '#layers/public-resume/app/apis/resume-draft'
 import ResumePublicHeader from './ResumePublicHeader.vue'
@@ -361,8 +361,11 @@ provide(
 /** 主题变量用**生效配置**（不是文档原始值），否则本机调整看不出效果 */
 const variables = useResumeThemeVariables(() => displayConfig.value ?? props.document?.display ?? resumeDisplayMock)
 
-/** 内容也随文档走（本机覆盖只涉及展示，不动内容） */
+/** 内容也随文档走（本机覆盖只涉及展示，不动内容）。每个实例独立转换，避免同类型模块共享首个实例内容。 */
 const content = computed(() => (props.document ? toResumeContent(props.document) : null))
+const contentBySection = computed(() => {
+  return props.document ? toResumeContentBySection(props.document) : new Map()
+})
 
 /** 页头品牌名：取文档里的品牌配置，回退到作者姓名，再回退到一个通用词 */
 const brandName = computed(
@@ -409,6 +412,7 @@ useHead({
         :document="document"
         :config="displayConfig"
         :content="content"
+        :content-by-section="contentBySection"
         :editable="editable"
         @hide="toggleSection"
         @edit="openEditor"

@@ -18,8 +18,8 @@ const props = defineProps<{ document: ResumeDocument }>()
  *     `undefined === undefined` 会让它**永远找不到**，富文本一个字符都不渲染；
  *   - 漏 `description` → 用户填的模块描述永远看不见。
  *
- * 预设模块的显示名与图标来自共享定义（用户不通过 `title` 改它）；自定义模块相反 ——
- * 用实例自己的 `title` / `description` / `icon`。这与 `@rs/common` 的 `toResumeContent` 口径一致。
+ * 所有模块的显示名都来自实例自己的 `title`：同类型模块可以有不同语义；图标仍由预设定义
+ * 或自定义实例字段提供。这与 `@rs/common` 的 `toResumeContent` 口径一致。
  */
 function sectionSummary(section: ResumeSection): ResumeSectionSummary {
   const key = toLegacySectionKey(section.type)
@@ -29,7 +29,7 @@ function sectionSummary(section: ResumeSection): ResumeSectionSummary {
   return {
     id: section.id,
     key,
-    label: isCustom ? section.title : (definition?.label ?? section.title),
+    label: section.title || definition?.label || key,
     icon: isCustom ? (section.icon ?? 'i-lucide-shapes') : (definition?.icon ?? 'i-lucide-file-text'),
     description: section.description,
   }

@@ -61,7 +61,7 @@ const sectionRows = computed(() =>
     const definition = getSectionDefinition(key)
     return {
       id,
-      label: section?.type === 'custom' ? (section.title ?? '自定义模块') : (definition?.label ?? key),
+      label: section?.title || definition?.label || key,
       hidden: display.value.sections.hidden.includes(id),
       slot: display.value.sections.slot[id] ?? definition?.defaultSlot ?? 'main',
     }

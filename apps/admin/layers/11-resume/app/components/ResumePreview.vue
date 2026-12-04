@@ -2,6 +2,7 @@
 import {
   getSectionDefinition,
   toResumeContent,
+  toResumeContentBySection,
   toResumeDisplayConfig,
   type ResumeDocument,
   type ResumeSectionKey,
@@ -26,6 +27,7 @@ import { useResumeLayout } from '#layers/ui/app/composables/useResumeLayout'
 const props = defineProps<{ document: ResumeDocument }>()
 
 const content = computed(() => toResumeContent(props.document))
+const contentBySection = computed(() => toResumeContentBySection(props.document))
 const config = computed(() => toResumeDisplayConfig(props.document))
 
 /** 只读：`editable=false`，空栏不渲染（与公开站一致） */
@@ -59,7 +61,7 @@ function summaryOfId(id: string) {
             v-for="id in columns[slot]"
             :key="id"
             :section="summaryOfId(id)!"
-            :content="content"
+            :content="contentBySection.get(id) ?? content"
             :options="config.options"
             :theme="config.theme"
             :variant="config.style.id"
