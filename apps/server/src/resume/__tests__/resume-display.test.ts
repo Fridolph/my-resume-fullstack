@@ -85,3 +85,36 @@ test('updateDisplay：草稿不存在时 404', async () => {
     error => (error as { getStatus(): number }).getStatus() === 404,
   )
 })
+
+test('六项字段显示逐项往返保留正文与最新 PDF，JSON CAS 未命中返回 409', async () => {
+  const stored = buildResumeDocument({ content: { sections: [{ type: 'profile', data: { name: '作者' } }] } })
+  let written = stored
+  let conflict = false
+  const service = createService(
+    {
+      resumeDraft: {
+        findFirst: async () => ({ id: 7, document: stored }),
+        updateMany: async (args: { where: { document: { equals: unknown } }; data: { document: typeof stored } }) => {
+          assert.deepEqual(args.where.document.equals, stored)
+          written = args.data.document
+          return { count: conflict ? 0 : 1 }
+        },
+      },
+    },
+    identity(['Resume.Display:edit']),
+  )
+  for (const key of Object.keys(stored.display.options) as (keyof typeof stored.display.options)[]) {
+    for (const value of [false, true]) {
+      const display = { ...stored.display, options: { ...stored.display.options, [key]: value } }
+      const result = await service.updateDisplay(1, { display }, identity(['Resume.Display:edit']))
+      assert.deepEqual(result.display.options, display.options)
+      assert.deepEqual(written.content, stored.content)
+      assert.deepEqual(written.display.pdf, stored.display.pdf)
+    }
+  }
+  conflict = true
+  await assert.rejects(
+    service.updateDisplay(1, { display: stored.display }, identity(['Resume.Display:edit'])),
+    error => (error as { getStatus(): number }).getStatus() === 409,
+  )
+})

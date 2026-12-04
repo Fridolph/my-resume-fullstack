@@ -384,7 +384,9 @@ export function useResumeDisplay() {
     editable.value = value
   }
   function reset() {
+    const options = { ...config.value.options }
     config.value = createDefaultConfig()
+    config.value.options = options
     // 重置也是一次变更，编辑态下由 watch 自动保存
   }
   /** 缓存作用域（当前展示的是哪一份简历）；`null` = 不分作用域 */
@@ -400,6 +402,7 @@ export function useResumeDisplay() {
       const parsed = JSON.parse(raw) as ResumeDisplayConfig
       // 旧配置可能缺主题字段，补全后再使用（见 normalizeTheme）
       parsed.theme = normalizeTheme(parsed.theme)
+      parsed.options = { ...config.value.options }
       config.value = parsed
     }
     // 恢复数据本身不算"待保存的改动"

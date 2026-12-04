@@ -6,6 +6,8 @@ import ResumePublicHeader from './ResumePublicHeader.vue'
 import ResumePublicView from './ResumePublicView.vue'
 import ResumeSettingsDrawer from './ResumeSettingsDrawer.vue'
 import { PUBLIC_RESUME_DOCUMENT_KEY } from '#layers/public-resume/app/composables/usePublicResumeDocument'
+import ResumeDisplayOptionsEditor from '#layers/ui/app/components/resume/ResumeDisplayOptionsEditor.vue'
+import { useResumeDisplayOptions } from '#layers/ui/app/composables/useResumeDisplayOptions'
 
 /**
  * 公开简历页的外壳：**主题变量注入 + 空态 / 失败态**，正文交给 `ResumePublicView`。
@@ -40,7 +42,7 @@ const displayOpen = ref(false)
 //
 // 权限与工作台一致：`isAuthed && isAdmin && canEditSections`（工作台就是这三个条件）。
 // 没有权限的访客只会看到只读页面 —— 编辑开关本身由 `ResumeAccountMenu` 按权限决定是否渲染。
-const { isAuthed, isAdmin } = useAuthState()
+const { isAuthed, isAdmin, session, user } = useAuthState()
 const { canEditSections } = usePermission()
 const canEdit = computed(() => isAuthed.value && isAdmin.value && canEditSections.value)
 
@@ -73,6 +75,7 @@ const editingSegments = computed(() => {
 const draftApi = createResumeDraftApi()
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let saving = false
+const documentSaving = shallowRef(false)
 
 /**
  * 把当前文档写回服务端。
@@ -86,7 +89,12 @@ async function persistDocument() {
   const doc = props.document
   const id = props.resumeId
   if (!doc || !id || !editable.value || saving) return
+  if (fieldsSaving.value || fieldsLoading.value || displaySaving.value) {
+    schedulePersist()
+    return
+  }
   saving = true
+  documentSaving.value = true
   try {
     serverSaveState.value = 'pending'
     const current = await draftApi.read(String(id))
@@ -94,10 +102,6 @@ async function persistDocument() {
       expectedRevision: current.revision,
       document: {
         ...JSON.parse(JSON.stringify(doc)),
-        // ⚠️ **展示配置不入库**（Owner 2026-10-15 的决定：版式 / 主题 / 背景留在浏览器本地）。
-        // 而 `useResumeDisplay.adopt()` 是**引用共享**的 —— 本机调的展示会直接改到
-        // `props.document.display` 上。若原样回写，"本机偏好"就会被顺手写进服务端，
-        // 变成"一个人调主题、所有访客都跟着变"。所以回写前换回**加载时的快照**。
         display: serverDisplay.value ?? JSON.parse(JSON.stringify(doc)).display,
       },
     })
@@ -105,6 +109,7 @@ async function persistDocument() {
     // 静默：见上面的取舍说明
   } finally {
     saving = false
+    documentSaving.value = false
   }
 }
 
@@ -118,14 +123,14 @@ function schedulePersist() {
 /**
  * 服务端那份展示配置的快照（见 `persistDocument` 里的说明）。
  *
- * 用**深拷贝**而不是引用：`adopt()` 之后两边是同一个对象，留引用等于没留快照。
+ * 正文保存使用最近确认的服务端展示基线，不能回写尚未保存的字段选择或访客偏好。
  */
-const serverDisplay = ref<unknown>(null)
+const serverDisplay = ref<ResumeDocument['display'] | null>(null)
 
 /**
  * 真正接上落盘：**内容变了才保存**。
  *
- * - 只监听 `content`：展示配置按 Owner 的决定存本机，不该因为"换了个主题"就发一次写请求；
+ * - 只监听 `content`：网页展示配置由独立 PATCH 保存；
  * - `documentReady` 用来跳过首帧：`props.document` 从 `null` 变成真实文档时也会触发一次 watch，
  *   那一次保存毫无意义（等于把刚读到的内容原样写回，还会白白占用一次 revision）。
  */
@@ -163,10 +168,8 @@ onBeforeUnmount(() => {
 /**
  * 生效的展示配置 = **文档基线 + 本机覆盖**。
  *
- * Owner 口径（2026-10-15）：版式 / 主题这类**样式配置留在浏览器本地**，不入库。
- * `adopt()` 把文档的 display 接成可写基线，设置面板的改动直接落到它上面
- *（引用共享），并由 store 自动存进 localStorage —— 所以公开页上访客也能调，
- * 刷新后还是他调过的样子，而服务端数据不受影响。
+ * 作者外观沿用独立 PATCH 自动保存，访客外观偏好留本机。
+ * 六项字段规则仅在明确保存后应用；加载访客缓存和重置外观均保留作者 options。
  */
 const {
   config: displayConfig,
@@ -193,47 +196,119 @@ const {
  * ## 作者写库，访客只本机
  *
  * 作者调的是**作品的样子**，访客应该看到；访客调的是自己的偏好，只留在本机。
- * 判据是 `canEdit`（有没有编辑身份），**不是** `editable`（当前是否处于编辑模式）——
- * 作者只看不编时调主题同样算数。
+ * 持久化要求真实 Display:edit 权限且本人草稿读取成功，与正文编辑模式分开判断。
  */
 let displayTimer: ReturnType<typeof setTimeout> | undefined
+let displayGeneration = 0
+const displaySaving = shallowRef(false)
+const displayError = shallowRef('')
+const fieldsAllowed = computed(() =>
+  Boolean(session.value?.permissionList.some(group => group.permissionPermitKeys.includes('Resume.Display:edit'))),
+)
+const {
+  options: fieldOptions,
+  loading: fieldsLoading,
+  saving: fieldsSaving,
+  error: fieldsError,
+  conflict: fieldsConflict,
+  dirty: fieldsDirty,
+  editable: fieldsEditable,
+  saved: fieldsSaved,
+  ready: ownedDisplayReady,
+  save: saveFields,
+  reload: reloadFields,
+  synchronize: synchronizeFields,
+} = useResumeDisplayOptions({
+  resource: () => ({
+    id: props.resumeId ?? null,
+    actorId: user.value?.id != null ? String(user.value.id) : null,
+    allowed: fieldsAllowed.value,
+    display: props.document?.display ?? null,
+  }),
+  read: async id => (await draftApi.read(String(id))).document.display,
+  write: async (id, display) => {
+    if (displayTimer) clearTimeout(displayTimer)
+    return (await draftApi.saveDisplay(id, displayRequest(display.options))).display
+  },
+  persisted: display => {
+    serverDisplay.value = JSON.parse(JSON.stringify(display))
+    displayConfig.value.options = { ...display.options }
+    if (props.document) props.document.display.options = { ...display.options }
+  },
+})
+
+/**
+ * 展示 store 是渲染投影，不携带 PDF 和模块 overrides；写入时保留完整基线。
+ * 主题自动保存只带已保存 options，六项工作副本只有明确保存才提交。
+ */
+function displayRequest(options = serverDisplay.value!.options): ResumeDocument['display'] {
+  const config = JSON.parse(JSON.stringify(displayConfig.value))
+  return {
+    ...serverDisplay.value!,
+    ...config,
+    sections: { ...config.sections, overrides: serverDisplay.value!.sections.overrides },
+    options: { ...options },
+  }
+}
 
 async function persistDisplay() {
   const id = props.resumeId
-  // 判 `canEdit` 而不是 `editable`：作者在**只看不编**的状态下调主题，也是"作者的设定"，
-  // 应当落库；`editable` 只决定"能不能改内容"。
-  if (!id || !canEdit.value) return
-  if (!serverDisplay.value) return
+  if (!id || !fieldsEditable.value || !serverDisplay.value || displaySaving.value) return
+  if (documentSaving.value || fieldsSaving.value || fieldsLoading.value) {
+    displayTimer = setTimeout(() => void persistDisplay(), 1500)
+    return
+  }
+  const expected = displayGeneration
+  displaySaving.value = true
+  displayError.value = ''
   try {
-    await draftApi.saveDisplay(id, JSON.parse(JSON.stringify(displayConfig.value)))
+    const response = await draftApi.saveDisplay(id, displayRequest())
+    if (expected !== displayGeneration) return
+    serverDisplay.value = response.display
+    synchronizeFields(response.display)
     serverSaveState.value = 'saved'
   } catch {
+    if (expected !== displayGeneration) return
+    displayError.value = '外观保存失败，本地设置已保留。请核对后重试。'
     serverSaveState.value = 'error'
+  } finally {
+    if (expected === displayGeneration) displaySaving.value = false
   }
 }
 
 watch(
-  displayConfig,
   () => {
-    if (!documentReady.value || !canEdit.value || !props.resumeId) return
+    const { options: ignoredOptions, ...appearance } = displayConfig.value
+    void ignoredOptions
+    return JSON.stringify(appearance)
+  },
+  () => {
+    if (!documentReady.value || !fieldsEditable.value || !props.resumeId) return
     serverSaveState.value = 'pending'
     if (displayTimer) clearTimeout(displayTimer)
     displayTimer = setTimeout(() => void persistDisplay(), 1500)
   },
-  { deep: true },
 )
 
 onBeforeUnmount(() => {
+  displayGeneration++
   if (displayTimer) clearTimeout(displayTimer)
 })
 
 watch(
-  () => props.document?.display,
-  display => {
+  () => [props.resumeId, user.value?.id, props.document] as const,
+  () => {
+    displayGeneration++
+    if (displayTimer) clearTimeout(displayTimer)
+    if (saveTimer) clearTimeout(saveTimer)
+    displaySaving.value = false
+    displayError.value = ''
+    const display = props.document?.display
     if (!display) return
-    // 先留快照（深拷贝），再 adopt —— adopt 之后 props.document.display 就是"本机可写的基线"
     serverDisplay.value = JSON.parse(JSON.stringify(display))
-    adopt(display)
+    adopt(JSON.parse(JSON.stringify(display)))
+    setScope(props.resumeId ?? null)
+    if (import.meta.client && !fieldsAllowed.value) loadLocal()
   },
   { immediate: true },
 )
@@ -246,22 +321,14 @@ onMounted(() => {
   setScope(props.resumeId ?? null)
   setEditable(true)
   // **只有访客读本机缓存**：作者看到的应当是库里的（作品）而不是上次本机调的残留
-  if (!canEdit.value) loadLocal()
+  if (!fieldsAllowed.value) loadLocal()
 })
 onBeforeUnmount(() => setEditable(false))
 
 /**
- * 「重置展示配置」：把本机覆盖还原成**文档里那份**（即作者设定的样式）。
+ * 重置外观需要二次确认，丢弃当前外观调整，保留作者已经保存的六项字段规则。
  *
- * 为什么不是"重置成硬编码默认值"：作者给这份简历调过主题与版式，那是作品的一部分；
- * 用户点重置的合理预期是"回到作者的样子"，而不是"回到系统出厂样"。
- * 只是把 `localStorage` 里的本机覆盖丢掉，不写服务端（样式本来就不入库）。
- */
-/**
- * 「重置展示配置」——**破坏性动作，先确认再执行**（Owner 2026-10-17）。
- *
- * 它会丢掉本机所有展示调整（版式 / 主题 / 背景 / 显隐），而这些东西**不在库里**
- * —— 丢了就真没了，没有任何"从服务端恢复"的后路。所以必须二次确认。
+ * 作者重置后沿用外观自动保存，访客重置仅保存在本机。
  */
 const resetOpen = ref(false)
 
@@ -270,7 +337,9 @@ function resetDisplay() {
 }
 
 function confirmReset() {
+  const options = { ...displayConfig.value.options }
   resetDisplayConfig()
+  displayConfig.value.options = options
   // store 的 `reset()` 只是改内存；这里显式落盘，避免"重置后刷新又回来了"
   flushSave()
   resetOpen.value = false
@@ -407,7 +476,28 @@ useHead({
 
     <!-- 展示设置：**原来的完整抽屉**（布局与风格 / 主题与背景 / 区块显隐）。
          Owner 明确它属于公开页（访客也可能想调自己的观感），不在工作台。 -->
-    <ResumeSettingsDrawer v-if="document" v-model:open="displayOpen" />
+    <ResumeSettingsDrawer v-if="document" v-model:open="displayOpen">
+      <template #fields>
+        <ResumeDisplayOptionsEditor
+          v-model="fieldOptions"
+          :editable="fieldsEditable"
+          :loading="fieldsLoading"
+          :saving="fieldsSaving"
+          :dirty="fieldsDirty"
+          :error="fieldsError"
+          :conflict="fieldsConflict"
+          :saved="fieldsSaved"
+          :disabled="displaySaving || documentSaving"
+          :can-reload="fieldsAllowed && Boolean(resumeId)"
+          @save="saveFields"
+          @reload="reloadFields"
+        />
+        <div v-if="displayError && ownedDisplayReady" role="alert" class="mt-3 space-y-2 text-sm text-error">
+          <p>{{ displayError }}</p>
+          <UButton label="重试保存外观" :loading="displaySaving" :disabled="fieldsSaving" @click="persistDisplay" />
+        </div>
+      </template>
+    </ResumeSettingsDrawer>
 
     <!-- 就地编辑：拖拽排序 / 上下移动 / 隐藏 由 `ResumePageContainer` + display store 处理；
          模块内容编辑走这个抽屉。全部留在当前页，不再跳列表。 -->

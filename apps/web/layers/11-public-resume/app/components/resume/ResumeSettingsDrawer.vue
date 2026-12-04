@@ -46,13 +46,18 @@ const statusText = computed(() => {
       <div class="flex w-full items-start justify-between gap-3">
         <div class="min-w-0">
           <p class="resume-text text-sm font-semibold">展示设置</p>
-          <p class="resume-muted mt-0.5 text-xs">布局 / 风格 / 主题 / 背景 / 区块显隐 —— 改动会自动保存</p>
+          <p class="resume-muted mt-0.5 text-xs">
+            字段显示需单独保存；布局 / 风格 / 主题 / 背景 / 区块显隐沿用自动保存
+          </p>
         </div>
         <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" aria-label="关闭" @click="open = false" />
       </div>
     </template>
 
-    <ResumeSettingsPanel />
+    <div class="space-y-5">
+      <slot name="fields" />
+      <ResumeSettingsPanel />
+    </div>
 
     <template #footer>
       <div class="flex w-full items-center justify-between gap-2 border-t border-gray-200 pt-2">
@@ -60,7 +65,7 @@ const statusText = computed(() => {
           <UButton label="确认" @click="open = false" />
           <UButton color="neutral" variant="outline" label="重置" @click="reset" />
         </div>
-        <span class="resume-muted text-xs">{{ statusText }}</span>
+        <span class="resume-muted text-xs">本机外观：{{ statusText }}；字段显示请单独保存。</span>
       </div>
     </template>
   </MyDrawer>

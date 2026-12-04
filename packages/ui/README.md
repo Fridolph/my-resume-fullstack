@@ -39,6 +39,10 @@ export default defineNuxtConfig({
 
 ## 组件
 
+### `ResumeDisplayOptionsEditor` 与 `useResumeDisplayOptions`
+
+web/admin 共用的六项字段显示编辑能力：组件负责开关和保存/重读反馈，composable 管理服务端基线、工作副本、冲突和过时响应。宿主注入资源/身份、读取与写入函数；共享层不推断角色、不写死端点。保存成功后宿主同步预览与正文保存基线。隐藏只控制结构化网页/PDF 呈现，不代表公开响应已过滤数据。回滚时移除宿主接线与两个文件即可，无数据迁移。
+
 ### `MyDrawer` —— 抽屉
 
 ```vue

@@ -16,6 +16,8 @@
 - `packages/ui`：跨 web / admin 共享的 UI 组件（Nuxt layer，零构建、自动导入；见 [packages/ui/README.md](./packages/ui/README.md)）
 - 根目录：Oxlint、Oxfmt、Standard Version 与协作规范
 
+六项字段显示（#64）由两端共用 `ResumeDisplayOptionsEditor` 与 `useResumeDisplayOptions`，宿主注入本人草稿读取、展示保存和身份资格。公开页“展示设置”和管理端简历编辑分别提供入口；明确保存后影响网页/PDF，公开 API 仍保留完整数据。无需表结构或依赖变更，撤销新增控件与宿主接线即可回滚，已有 options 数据保留。当前验证进展见 [DAO-057](./dao/tasks/DAO-057-六项展示开关设计与闭环.md)。
+
 后端目录为 `apps/server`，工作区包名为 `@rs/server`：`pnpm --filter @rs/server dev` 按包名选择项目，也可用 `pnpm --filter ./apps/server dev` 按路径选择。目录从 `apps/api` 重命名而来，现有源码、本地配置和数据库迁移文件一起保留；HTTP 前缀仍为 `/api`。若需回滚，同步恢复目录、包名、锁文件 importer 和文档命令即可，不涉及数据库回滚。
 
 ## 个人能力与本人草稿（DAO-028）

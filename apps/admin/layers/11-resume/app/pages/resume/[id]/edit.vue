@@ -16,6 +16,8 @@ import { queryKeys } from '~/lib/query-keys'
 // 这也和工作台的写法一致（见 `ResumeDraftWorkspace.vue`）。
 import CustomSectionField from '#layers/ui/app/components/resume/CustomSectionField.vue'
 import ResumeModuleList from '#layers/ui/app/components/resume/ResumeModuleList.vue'
+import ResumeDisplayOptionsEditor from '#layers/ui/app/components/resume/ResumeDisplayOptionsEditor.vue'
+import { useResumeDisplayOptions } from '#layers/ui/app/composables/useResumeDisplayOptions'
 import { createResumeApi } from '../../../apis/resume'
 import { resumeEditSegments } from '../../../config/resume-edit-schemas'
 import { assignMissingIds } from '../../../utils/resume-edit-form'
@@ -48,7 +50,8 @@ const route = useRoute()
 const toast = useToast()
 const api = createResumeApi()
 const queryCache = useQueryCache()
-const { signOut } = useAuthState()
+const { signOut, session } = useAuthState()
+const { hasPermission } = usePermission()
 
 const resumeId = computed(() => Number(route.params.id))
 
@@ -73,6 +76,34 @@ const loadedName = ref('')
 const revision = ref(1)
 const saving = ref(false)
 const saveError = ref('')
+
+const fieldsAllowed = computed(() => Boolean(session.value?.userId) && hasPermission('Resume.Display:edit'))
+const {
+  options: fieldOptions,
+  loading: fieldsLoading,
+  saving: fieldsSaving,
+  error: fieldsError,
+  conflict: fieldsConflict,
+  dirty: fieldsDirty,
+  editable: fieldsEditable,
+  saved: fieldsSaved,
+  save: saveFields,
+  reload: reloadFields,
+  synchronize: synchronizeFields,
+} = useResumeDisplayOptions({
+  resource: () => ({
+    id: resumeId.value,
+    actorId: session.value?.userId ?? null,
+    allowed: fieldsAllowed.value,
+    display: document.value?.display ?? null,
+  }),
+  read: async id => (await api.getDraft(id)).document.display,
+  write: async (id, display) =>
+    (await api.saveDisplay(id, { ...document.value!.display, options: display.options })).display,
+  persisted: display => {
+    if (document.value) document.value.display.options = { ...display.options }
+  },
+})
 
 watchEffect(() => {
   if (!loaded.value) {
@@ -213,7 +244,7 @@ function removeCustom(id: string) {
 const isLoading = computed(() => loadStatus.value === 'pending')
 
 async function save() {
-  if (!document.value) {
+  if (!document.value || saving.value || fieldsSaving.value || fieldsLoading.value) {
     return
   }
 
@@ -244,6 +275,7 @@ async function save() {
 
     revision.value = saved.revision
     document.value = saved.document
+    synchronizeFields(saved.document.display)
     await queryCache.invalidateQueries({ key: queryKeys.resume.list() })
     toast.add({
       title: '已保存',
@@ -282,11 +314,17 @@ async function save() {
       class="sticky top-0 z-10 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-3 border-b border-default bg-default/90 px-2 py-2 backdrop-blur lg:-mx-4 lg:px-4 3xl:-mx-6 3xl:px-6"
     >
       <p class="max-w-2xl text-xs leading-5 text-muted">
-        改的是内容本身，保存后公开站看到的也是这份；展示设置在公开页调，只存在你自己的浏览器里。
+        内容保存后会更新公开站；字段显示在下方单独保存，网页和 PDF 共用作者的显示规则。
       </p>
       <div class="flex items-center gap-2">
         <UButton to="/resume" color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="返回" />
-        <UButton :loading="saving" :disabled="isLoading || !document" icon="i-lucide-save" label="保存" @click="save" />
+        <UButton
+          :loading="saving"
+          :disabled="isLoading || !document || fieldsSaving || fieldsLoading"
+          icon="i-lucide-save"
+          label="保存"
+          @click="save"
+        />
       </div>
     </div>
 
@@ -311,6 +349,20 @@ async function save() {
     </template>
 
     <template v-else-if="document">
+      <ResumeDisplayOptionsEditor
+        v-model="fieldOptions"
+        :editable="fieldsEditable"
+        :loading="fieldsLoading"
+        :saving="fieldsSaving"
+        :dirty="fieldsDirty"
+        :error="fieldsError"
+        :conflict="fieldsConflict"
+        :saved="fieldsSaved"
+        :disabled="saving || isLoading"
+        :can-reload="fieldsAllowed"
+        @save="saveFields"
+        @reload="reloadFields"
+      />
       <!-- 简历身份：内部名称可改；其余是只读元信息 -->
       <UCard :ui="{ body: 'p-5 sm:p-5' }">
         <div class="grid gap-4 sm:grid-cols-2">

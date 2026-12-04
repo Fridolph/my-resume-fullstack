@@ -1,5 +1,6 @@
 import type {
   ResumePdfConfig,
+  ResumeDocument,
   CreateResumeDto,
   ResumeDraftResponse,
   ResumeSummaryPage,
@@ -21,6 +22,13 @@ export function createResumeApi() {
   const { $api } = useNuxtApp()
 
   return {
+    saveDisplay: (id: number, display: ResumeDocument['display']) =>
+      $api<{ display: ResumeDocument['display'] }>(`/resume/${id}/display`, {
+        method: 'PATCH',
+        body: { display },
+        silent: true,
+        retry: 0,
+      }),
     /** 导出本人草稿；服务端再次校验所有权与文档摘要。 */
     exportPdf: (id: number, documentHash: string, pdfConfig?: ResumePdfConfig) =>
       $api<Blob, 'blob'>(`/resume/${id}/pdf`, {

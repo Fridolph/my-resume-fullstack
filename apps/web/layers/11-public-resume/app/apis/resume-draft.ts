@@ -1,4 +1,10 @@
-import type { CreateResumeDto, ResumeSummaryPage, SaveResumeDraftDto, ResumeDraftResponse } from '@rs/common'
+import type {
+  CreateResumeDto,
+  ResumeSummaryPage,
+  SaveResumeDraftDto,
+  ResumeDraftResponse,
+  ResumeDocument,
+} from '@rs/common'
 
 export function createResumeDraftApi() {
   const { $api } = useNuxtApp()
@@ -55,8 +61,8 @@ export function createResumeDraftApi() {
     remove: (id: string) =>
       $api<{ id: number }>(`/resume/${encodeURIComponent(id)}`, { method: 'DELETE', silent: true, retry: 0 }),
     /** 只保存展示配置（主题/版式/背景/显隐）；不推进 revision */
-    saveDisplay: (id: number, display: unknown) =>
-      $api<{ display: unknown }>(`/resume/${id}/display`, {
+    saveDisplay: (id: number, display: ResumeDocument['display']) =>
+      $api<{ display: ResumeDocument['display'] }>(`/resume/${id}/display`, {
         method: 'PATCH',
         body: { display },
         silent: true,

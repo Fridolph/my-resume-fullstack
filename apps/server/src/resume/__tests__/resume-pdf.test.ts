@@ -10,6 +10,73 @@ import type { AuthUser } from '../../common/http-context'
 const user = { userId: 'owner' } as AuthUser
 const document = () => buildResumeDocument({ content: { sections: [{ type: 'profile', data: { name: '测试简历' } }] } })
 
+test('六项开关逐个控制 PDF 结构化输出，原始数据与自定义模块保留', () => {
+  const doc = buildResumeDocument({
+    content: {
+      sections: [
+        {
+          type: 'profile',
+          data: {
+            name: '字段矩阵',
+            infoItems: [
+              { id: 'phone', kind: 'phone', label: '手机', value: '13900006401', icon: 'i-lucide-phone' },
+              { id: 'email', kind: 'email', label: '邮箱', value: 'matrix64@example.com', icon: 'i-lucide-mail' },
+              { id: 'location', kind: 'location', label: '城市', value: '矩阵城市', icon: 'i-lucide-map-pin' },
+              { id: 'years', kind: 'years', label: '年限', value: '矩阵年限', icon: 'i-lucide-clock' },
+            ],
+          },
+        },
+        {
+          id: 'experience',
+          title: '工作经历',
+          type: 'experience',
+          data: {
+            items: [
+              {
+                id: 'job',
+                company: '矩阵公司',
+                role: '工程师',
+                date: { mode: 'custom', text: '2026' },
+                achievements: [{ id: 'achievement', text: '矩阵成果' }],
+                tech: [{ id: 'tech', text: '矩阵技术' }],
+              },
+            ],
+          },
+        },
+        {
+          id: 'custom64',
+          title: '自定义证据',
+          type: 'custom',
+          data: { view: 'textList', items: [{ id: 'evidence', text: '独立证据保留' }] },
+        },
+      ],
+    },
+  })
+  const tokens = {
+    showPhone: '13900006401',
+    showEmail: 'matrix64@example.com',
+    showLocation: '矩阵城市',
+    showYears: '矩阵年限',
+    showTechStack: '矩阵技术',
+    showAchievements: '矩阵成果',
+  }
+  const content = JSON.stringify(doc.content)
+  for (const key of Object.keys(tokens) as (keyof typeof tokens)[]) {
+    doc.display.options[key] = false
+    const html = resumePdfBlocks(doc)
+      .map(block => block.html)
+      .join('')
+    assert.ok(!html.includes(tokens[key]), key)
+    for (const other of Object.keys(tokens) as (keyof typeof tokens)[]) {
+      if (other !== key) assert.ok(html.includes(tokens[other]), other)
+    }
+    assert.ok(html.includes('独立证据保留'))
+    assert.equal(JSON.stringify(doc.content), content)
+    doc.display.options[key] = true
+    assert.ok(resumePdfBlocks(doc).some(block => block.html.includes(tokens[key])))
+  }
+})
+
 test('摘要忽略对象键顺序但保留数组顺序，导出拒绝未知输入', () => {
   assert.equal(canonicalResumeJson({ b: 2, a: 1 }), canonicalResumeJson({ a: 1, b: 2 }))
   assert.notEqual(canonicalResumeJson([1, 2]), canonicalResumeJson([2, 1]))
