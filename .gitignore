@@ -7,6 +7,8 @@ yarn-error.log*
 lerna-debug.log*
 
 .local
+.playwright-mcp
+.yuque
 
 # macOS 元数据文件
 .DS_Store
