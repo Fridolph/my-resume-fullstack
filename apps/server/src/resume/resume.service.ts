@@ -57,55 +57,58 @@ export class ResumeService {
   /**
    * 把某人一份简历设为「默认展示」，并**取消他其他简历的默认**。
    *
-   * 互斥在同一个事务里完成：先清后置。没有加数据库唯一约束（`WHERE is_default` 的部分唯一索引
-   * 在 Prisma schema 里表达不了，硬加会让 `migrate dev` 每次报漂移），所以这里用事务把窗口收窄 ——
-   * 同一用户并发调用极小概率仍可能出现两份默认，代价只是"首页取到其中一份"，
-   * 用户再点一次即可收敛；相对地，唯一索引会带来的长期漂移成本更麻烦。
+   * 事务先锁作者工作区，再读目标和此前默认，最后先清后置；取消发布与删除使用同一锁顺序。
+   * 不同简历行不能作为同作者的互斥点，工作区行锁才能跨进程串行这几条写链。
+   * 后到者在获锁后重新读取前次提交结果；只有参与这套协议的写入口受保护，手工 SQL 不在其内。
    *
-   * 返回**更新后的完整列表**，让前端一次拿到互斥结果，不用再猜另一份现在是 true 还是 false。
+   * 返回 `{ id }`，列表由调用方重新读取；成功只表示本次提交生效，不阻止之后的合法切换。
    */
   async setDefault(id: number, currentUser: AuthUser, context: AuditContext = {}): Promise<{ id: number }> {
     this.assertEditable(currentUser)
 
-    await this.prismaService.$transaction(async transaction => {
-      const target = await transaction.resume.findFirst({
-        where: this.ownedResume(id, currentUser),
-        select: { id: true, name: true, publishedAt: true },
-      })
-      if (!target) {
-        throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
-      }
-
-      // 不变量：**`isDefault` ⇒ 已发布**。默认展示的那份必须能被公开读到，
-      // 否则首页会指向一份 404 的内容 —— 那比"没设默认"更难排查。
-      // 这里选择**拒绝**而不是自动帮它发布：自动发布等于静默扩大暴露面，
-      // 而"公开"这件事必须由作者明确表达（Owner 2026-10-17 确认此口径）。
-      if (!target.publishedAt) {
-        throw new BadRequestException('请先发布该简历，再设为默认展示', {
-          errorCode: API_ERROR_CODES.RESUME_NOT_PUBLISHED,
+    await this.prismaService.$transaction(
+      async transaction => {
+        await this.lockWorkspace(transaction, currentUser)
+        const target = await transaction.resume.findFirst({
+          where: this.ownedResume(id, currentUser),
+          select: { id: true, name: true, publishedAt: true },
         })
-      }
+        if (!target) {
+          throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+        }
 
-      // 记录"被顶掉的那一份"：状态变更的追责价值在于**变更前是什么**，
-      // 而不是变更后 —— 后者可以直接查当前数据得到
-      const previous = await transaction.resume.findFirst({
-        where: { workspaceUserId: currentUser.userId, isDefault: true, id: { not: id } },
-        select: { id: true },
-      })
+        // 不变量：**`isDefault` ⇒ 已发布**。默认展示的那份必须能被公开读到，
+        // 否则首页会指向一份 404 的内容 —— 那比"没设默认"更难排查。
+        // 这里选择**拒绝**而不是自动帮它发布：自动发布等于静默扩大暴露面，
+        // 而"公开"这件事必须由作者明确表达（Owner 2026-10-17 确认此口径）。
+        if (!target.publishedAt) {
+          throw new BadRequestException('请先发布该简历，再设为默认展示', {
+            errorCode: API_ERROR_CODES.RESUME_NOT_PUBLISHED,
+          })
+        }
 
-      await transaction.resume.updateMany({
-        where: { workspaceUserId: currentUser.userId, isDefault: true, id: { not: id } },
-        data: { isDefault: false },
-      })
-      await transaction.resume.update({ where: { id }, data: { isDefault: true } })
+        // 记录"被顶掉的那一份"：状态变更的追责价值在于**变更前是什么**，
+        // 而不是变更后 —— 后者可以直接查当前数据得到
+        const previous = await transaction.resume.findFirst({
+          where: { workspaceUserId: currentUser.userId, isDefault: true, id: { not: id } },
+          select: { id: true },
+        })
 
-      await this.auditService.recordResumeSetDefault(transaction, currentUser, {
-        resumeId: id,
-        name: target.name,
-        previousDefaultId: previous?.id,
-        requestId: context.requestId,
-      })
-    })
+        await transaction.resume.updateMany({
+          where: { workspaceUserId: currentUser.userId, isDefault: true, id: { not: id } },
+          data: { isDefault: false },
+        })
+        await transaction.resume.update({ where: { id }, data: { isDefault: true } })
+
+        await this.auditService.recordResumeSetDefault(transaction, currentUser, {
+          resumeId: id,
+          name: target.name,
+          previousDefaultId: previous?.id,
+          requestId: context.requestId,
+        })
+      },
+      { isolationLevel: 'ReadCommitted' },
+    )
 
     // 返回值从"整份列表"收成 `{ id }`：列表现在**分页**了，返回"全部"既昂贵又语义含混
     //（调用方拿到的是第几页？）。调用方真正需要的是"哪一份成了默认"，
@@ -145,52 +148,56 @@ export class ResumeService {
   ): Promise<{ id: number; publishedAt: string | null }> {
     this.assertEditable(currentUser)
 
-    return this.prismaService.$transaction(async transaction => {
-      const target = await transaction.resume.findFirst({
-        where: this.ownedResume(id, currentUser),
-        select: { id: true, name: true, publishedAt: true, isDefault: true },
-      })
-      if (!target) {
-        throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
-      }
-
-      const updated = await transaction.resume.update({
-        where: { id },
-        data: { publishedAt: published ? (target.publishedAt ?? new Date()) : null },
-        select: { id: true, publishedAt: true },
-      })
-
-      // 取消发布命中默认那份时，一并清掉默认，维持 `isDefault` ⇒ 已发布 的不变量
-      if (!published && target.isDefault) {
-        await transaction.resume.update({ where: { id }, data: { isDefault: false } })
-      }
-
-      // **物化撤销该简历的所有分享链接**（Owner 2026-10-19 定的语义）。
-      //
-      // 为什么必须在"取消发布"这里真的写 `revokedAt`，而不是读的时候判断：
-      // 派生判断（`publishedAt IS NULL` ⇒ 不可读）会让**重新发布后旧链接复活** ——
-      // 一条已经发给外部、可能已经扩散的链接，不该因为作者"改一下再发"而悄悄恢复可用。
-      // 所以撤销是**永久**的，重新分享必须新建链接。
-      //
-      // 与这次可见性变更**同一个事务**：撤销与取消发布要么都成立、要么都不成立，
-      // 否则会出现"简历已下架、但链接还能打开"的窗口。
-      if (!published) {
-        await transaction.shareLink.updateMany({
-          where: { resumeId: id, revokedAt: null },
-          data: { revokedAt: new Date(), revokedReason: 'unpublished' },
+    return this.prismaService.$transaction(
+      async transaction => {
+        await this.lockWorkspace(transaction, currentUser)
+        const target = await transaction.resume.findFirst({
+          where: this.ownedResume(id, currentUser),
+          select: { id: true, name: true, publishedAt: true, isDefault: true },
         })
-      }
+        if (!target) {
+          throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+        }
 
-      // 与写状态**同一个事务**：审计缺席时这次可见性变更也不该成立（与删除、设默认同一口径）
-      await this.auditService.recordResumeSetPublished(transaction, currentUser, {
-        resumeId: id,
-        name: target.name,
-        published,
-        requestId: context.requestId,
-      })
+        const updated = await transaction.resume.update({
+          where: { id },
+          data: { publishedAt: published ? (target.publishedAt ?? new Date()) : null },
+          select: { id: true, publishedAt: true },
+        })
 
-      return { id: updated.id, publishedAt: updated.publishedAt?.toISOString() ?? null }
-    })
+        // 取消发布命中默认那份时，一并清掉默认，维持 `isDefault` ⇒ 已发布 的不变量
+        if (!published && target.isDefault) {
+          await transaction.resume.update({ where: { id }, data: { isDefault: false } })
+        }
+
+        // **物化撤销该简历的所有分享链接**（Owner 2026-10-19 定的语义）。
+        //
+        // 为什么必须在"取消发布"这里真的写 `revokedAt`，而不是读的时候判断：
+        // 派生判断（`publishedAt IS NULL` ⇒ 不可读）会让**重新发布后旧链接复活** ——
+        // 一条已经发给外部、可能已经扩散的链接，不该因为作者"改一下再发"而悄悄恢复可用。
+        // 所以撤销是**永久**的，重新分享必须新建链接。
+        //
+        // 与这次可见性变更**同一个事务**：撤销与取消发布要么都成立、要么都不成立，
+        // 否则会出现"简历已下架、但链接还能打开"的窗口。
+        if (!published) {
+          await transaction.shareLink.updateMany({
+            where: { resumeId: id, revokedAt: null },
+            data: { revokedAt: new Date(), revokedReason: 'unpublished' },
+          })
+        }
+
+        // 与写状态**同一个事务**：审计缺席时这次可见性变更也不该成立（与删除、设默认同一口径）
+        await this.auditService.recordResumeSetPublished(transaction, currentUser, {
+          resumeId: id,
+          name: target.name,
+          published,
+          requestId: context.requestId,
+        })
+
+        return { id: updated.id, publishedAt: updated.publishedAt?.toISOString() ?? null }
+      },
+      { isolationLevel: 'ReadCommitted' },
+    )
   }
 
   /**
@@ -234,6 +241,21 @@ export class ResumeService {
    */
   private ownedResume(id: number, currentUser: AuthUser): Prisma.ResumeWhereInput {
     return { id, workspaceUserId: currentUser.userId, workspace: { user: { deletedAt: null } } }
+  }
+
+  /**
+   * 按作者串行默认、发布与删除事务，避免不同简历之间的默认竞争和过时发布状态。
+   * 必须在读取目标之前调用；Read Committed 下获锁后的读取才能消费前一事务提交的结果。
+   * 工作区随首份简历创建，缺失时按资源不可访问返回 404，不为设置默认隐式创建空间。
+   * 锁随提交或回滚释放；保持工作区→简历/分享→审计的顺序，事务内不执行外部请求。
+   */
+  private async lockWorkspace(transaction: Prisma.TransactionClient, currentUser: AuthUser): Promise<void> {
+    const workspaces = await transaction.$queryRaw<{ user_id: string }[]>`
+      SELECT user_id FROM resume_workspaces WHERE user_id = ${currentUser.userId} FOR UPDATE
+    `
+    if (workspaces.length === 0) {
+      throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+    }
   }
 
   /**
@@ -630,36 +652,40 @@ export class ResumeService {
   async remove(id: number, currentUser: AuthUser, context: AuditContext = {}): Promise<{ id: number }> {
     this.assertEditable(currentUser)
 
-    return this.prismaService.$transaction(async transaction => {
-      // ⚠️ **先读快照，再删除**：删掉之后就没有东西可以快照了。
-      // 这也解释了为什么"审计不靠外键"：快照必须在删除动作**发生之前**取下来。
-      const target = await transaction.resume.findFirst({
-        where: this.ownedResume(id, currentUser),
-        select: { id: true, name: true, isDefault: true, draft: { select: { revision: true, document: true } } },
-      })
-      if (!target) {
-        throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
-      }
+    return this.prismaService.$transaction(
+      async transaction => {
+        await this.lockWorkspace(transaction, currentUser)
+        // ⚠️ **先读快照，再删除**：删掉之后就没有东西可以快照了。
+        // 这也解释了为什么"审计不靠外键"：快照必须在删除动作**发生之前**取下来。
+        const target = await transaction.resume.findFirst({
+          where: this.ownedResume(id, currentUser),
+          select: { id: true, name: true, isDefault: true, draft: { select: { revision: true, document: true } } },
+        })
+        if (!target) {
+          throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+        }
 
-      const removed = await transaction.resume.deleteMany({
-        where: this.ownedResume(id, currentUser),
-      })
-      if (removed.count !== 1) {
-        // 并发下另一个请求先删掉了：同样按 404 处理，不留半条审计
-        throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
-      }
+        const removed = await transaction.resume.deleteMany({
+          where: this.ownedResume(id, currentUser),
+        })
+        if (removed.count !== 1) {
+          // 并发下另一个请求先删掉了：同样按 404 处理，不留半条审计
+          throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+        }
 
-      await this.auditService.recordResumeDeletion(transaction, currentUser, {
-        resumeId: id,
-        name: target.name,
-        revision: target.draft?.revision,
-        sectionCount: countResumeSections(target.draft?.document),
-        wasDefault: target.isDefault,
-        requestId: context.requestId,
-      })
+        await this.auditService.recordResumeDeletion(transaction, currentUser, {
+          resumeId: id,
+          name: target.name,
+          revision: target.draft?.revision,
+          sectionCount: countResumeSections(target.draft?.document),
+          wasDefault: target.isDefault,
+          requestId: context.requestId,
+        })
 
-      return { id }
-    })
+        return { id }
+      },
+      { isolationLevel: 'ReadCommitted' },
+    )
   }
 }
 

@@ -124,7 +124,7 @@ export class ResumeController {
    * 删除本人简历（**物理删除**）：简历与其草稿一并消失，没有恢复入口 ——
    * 所以前端必须保留二次确认（见 DAO-033 的口径说明）。
    */
-  /** 设为默认展示（互斥：会取消本人其他简历的默认），返回更新后的完整列表 */
+  /** 设为默认展示，取消本人其他默认；返回 `{ id }`，调用方重新读取列表。 */
   @Patch(':id/default')
   setDefault(
     @Param('id', { schema: resumePrimaryKeySchema }) id: number,

@@ -142,6 +142,7 @@ test('条件更新失败返回冲突，停止后续写入', async () => {
 test('删除走物理删除：先读快照 → deleteMany → **同一事务内**写审计', async () => {
   const calls: any[] = []
   const tx = {
+    $queryRaw: async () => [{ user_id: 'super' }],
     resume: {
       // 快照必须在删除**之前**取；这里给出"一份 3 模块、已设为默认"的简历
       findFirst: async () => ({
@@ -188,6 +189,7 @@ test('删除走物理删除：先读快照 → deleteMany → **同一事务内*
 test('删除：快照读不到就不删、也不写审计（统一 404）', async () => {
   const calls: any[] = []
   const tx = {
+    $queryRaw: async () => [{ user_id: 'super' }],
     resume: {
       findFirst: async () => null,
       deleteMany: async (input: any) => {
@@ -301,6 +303,7 @@ test('发布写时间戳；取消发布置 null，且命中默认那份时连带
   /** 取消发布时要**物化撤销**该简历的所有分享链接（Owner 2026-10-19 定） */
   const revokes: Array<{ where: Record<string, unknown>; data: Record<string, unknown> }> = []
   const tx = {
+    $queryRaw: async () => [{ user_id: 'u-1' }],
     resume: {
       // 未发布但仍是默认 —— 正是"取消发布要连带清默认"的场景
       findFirst: async () => ({ id: 7, name: '测试简历', publishedAt: null, isDefault: true }),
@@ -357,6 +360,7 @@ test('发布写时间戳；取消发布置 null，且命中默认那份时连带
 test('把未发布的简历设为默认 → 400 且带可引导的错误码（不自动帮它发布）', async () => {
   let wrote = false
   const tx = {
+    $queryRaw: async () => [{ user_id: 'u-1' }],
     resume: {
       findFirst: async () => ({ id: 9, name: '未发布的那份', publishedAt: null }),
       update: async () => {
