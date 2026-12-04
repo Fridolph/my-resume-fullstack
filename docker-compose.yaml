@@ -7,9 +7,9 @@
 #   docker compose up -d          # 起库（首次会拉镜像）
 #   docker compose ps             # 看状态
 #   docker compose logs -f postgres
-#   docker compose down           # 停掉；数据保留在项目 .local/postgres/
+#   docker compose down           # 停掉；数据保留在项目 .local/postgresql/data/
 #
-# 首次启动前准备 .local/postgres-password，操作见 docs/dev/17_项目本地数据库.md。
+# 首次启动前准备 .local/postgresql/password，操作见 docs/dev/17_项目本地数据库.md。
 # .local 包含凭据、业务数据和备份，不提交 Git。
 name: my-resume-fullstack
 
@@ -23,10 +23,10 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: my_resume
     ports:
-      - '127.0.0.1:55432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       # PG18 镜像按大版本组织 PGDATA，挂载其父目录，不能沿用 PG17 的 /data。
-      - ./.local/postgres:/var/lib/postgresql
+      - ./.local/postgresql/data:/var/lib/postgresql
     secrets:
       - postgres_password
     healthcheck:
@@ -39,4 +39,4 @@ services:
 
 secrets:
   postgres_password:
-    file: ./.local/postgres-password
+    file: ./.local/postgresql/password

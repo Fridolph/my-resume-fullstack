@@ -193,7 +193,7 @@ PORT=4049
 
 ```bash
 # 首次：按 docs/dev/17_项目本地数据库.md 准备本机凭据后起库
-# PostgreSQL 18 / 127.0.0.1:55432 / 项目 .local/postgres/ 持久化
+# PostgreSQL 18 / 127.0.0.1:5432 / 项目 .local/postgresql/data/ 持久化
 docker compose up -d
 
 pnpm dev             # 启动 web、admin、api 三端
