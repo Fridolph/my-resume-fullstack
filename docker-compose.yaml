@@ -22,9 +22,8 @@ services:
       POSTGRES_USER: resume
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: my_resume
-
     ports:
-      - "127.0.0.1:5432:5432"
+      - '127.0.0.1:5432:5432'
     volumes:
       # PG18 镜像按大版本组织 PGDATA，挂载其父目录，不能沿用 PG17 的 /data。
       - ./.local/postgresql/data:/var/lib/postgresql
@@ -33,7 +32,7 @@ services:
     healthcheck:
       # 让 `docker compose up --wait` / 依赖方知道"库真的可用了"，
       # 而不是容器一起来就连——Postgres 初始化期间是要拒绝连接的
-      test: ["CMD-SHELL", "pg_isready -U resume -d my_resume"]
+      test: ['CMD-SHELL', 'pg_isready -U resume -d my_resume']
       interval: 5s
       timeout: 3s
       retries: 10
