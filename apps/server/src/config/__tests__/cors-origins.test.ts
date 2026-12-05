@@ -80,4 +80,9 @@ describe('validateEnv 的 CORS 策略', () => {
   it('test 允许为空：隔离测试用 curl 不带 Origin，CORS 根本不参与', () => {
     expect(validateEnv({ NODE_ENV: 'test' }).CORS_ORIGINS).toEqual([])
   })
+
+  it('首页作者绑定是可选后端配置，保留稳定 User.id，不自动填值', () => {
+    expect(validateEnv({ NODE_ENV: 'test' }).RESUME_SITE_OWNER_ID).toBeUndefined()
+    expect(validateEnv({ NODE_ENV: 'test', RESUME_SITE_OWNER_ID: ' author-a ' }).RESUME_SITE_OWNER_ID).toBe('author-a')
+  })
 })

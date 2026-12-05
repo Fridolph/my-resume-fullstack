@@ -46,7 +46,11 @@ function createService(fake: object): ResumeService {
       auditRecords.push(['recordResumeSetPublished', ...args])
     },
   }
-  return new ResumeService(fake as unknown as PrismaServiceDouble, auditService as unknown as AuditServiceDouble)
+  return new ResumeService(
+    fake as unknown as PrismaServiceDouble,
+    auditService as unknown as AuditServiceDouble,
+    { get: (key: string) => (key === 'RESUME_SITE_OWNER_ID' ? 'author-65' : undefined) } as any,
+  )
 }
 
 test('编辑同时要求管理员角色和明确权限，拒绝发生在访问数据库之前', async () => {
@@ -281,10 +285,14 @@ test('两个公开读的 where 都带发布态过滤（未发布读不到）', a
   const wheres: Array<Record<string, unknown>> = []
   const service = createService({
     resumeDraft: {
-      // 返回 null 就够了：SQL 没跑到，但 where 已经被记下来；同时也会抛 404
+      // 返回空数组就够了：SQL 没跑到，但 where 已经被记下来；同时也会抛 404
       findFirst: async (args: { where: Record<string, unknown> }) => {
         wheres.push(args.where)
         return null
+      },
+      findMany: async (args: { where: Record<string, unknown> }) => {
+        wheres.push(args.where)
+        return []
       },
     },
   })
@@ -296,6 +304,61 @@ test('两个公开读的 where 都带发布态过滤（未发布读不到）', a
   for (const where of wheres) {
     assert.deepEqual((where.resume as Record<string, unknown>).publishedAt, { not: null })
   }
+})
+
+test('首页默认读取只查询配置绑定的站点作者，不回退其他作者', async () => {
+  let where: Record<string, unknown> | undefined
+  const service = new ResumeService(
+    {
+      resumeDraft: {
+        findMany: async (args: { where: Record<string, unknown> }) => {
+          where = args.where
+          return []
+        },
+      },
+    } as any,
+    {} as any,
+    { get: (key: string) => (key === 'RESUME_SITE_OWNER_ID' ? 'author-a' : undefined) } as any,
+  )
+
+  await assert.rejects(() => service.findPublishedDefault())
+  assert.deepEqual((where?.resume as Record<string, unknown>).workspaceUserId, 'author-a')
+  assert.deepEqual((where?.resume as Record<string, unknown>).isDefault, true)
+})
+
+test('未绑定站点作者时首页直接 404，不查询简历也不挑选其他作者', async () => {
+  let databaseCalls = 0
+  const service = new ResumeService(
+    {
+      resumeDraft: {
+        findMany: async () => {
+          databaseCalls += 1
+          return []
+        },
+      },
+    } as any,
+    {} as any,
+    { get: () => undefined } as any,
+  )
+
+  await assert.rejects(
+    () => service.findPublishedDefault(),
+    error => (error as { getStatus(): number }).getStatus() === 404,
+  )
+  assert.equal(databaseCalls, 0)
+})
+
+test('首页出现多个站点作者默认时返回 404，不按顺序任取一份', async () => {
+  const service = new ResumeService(
+    { resumeDraft: { findMany: async () => [{}, {}] } } as any,
+    {} as any,
+    { get: () => 'author-a' } as any,
+  )
+
+  await assert.rejects(
+    () => service.findPublishedDefault(),
+    error => (error as { getStatus(): number }).getStatus() === 404,
+  )
 })
 
 test('发布写时间戳；取消发布置 null，且命中默认那份时连带取消默认', async () => {

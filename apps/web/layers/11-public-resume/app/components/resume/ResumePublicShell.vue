@@ -449,9 +449,7 @@ useHead({
           />
           <template v-if="emptyReason === 'no-default'">
             <h1 class="text-lg font-semibold">还没有公开的简历</h1>
-            <p class="text-sm text-muted">
-              作者还没有设置「默认展示」的简历。在自己的简历列表里点一下 ★ 就能把它放到这里。
-            </p>
+            <p class="text-sm text-muted">站点作者还没有提供可公开展示的简历，请稍后再来看看。</p>
             <UButton to="/my-resumes" icon="i-lucide-files" label="去我的简历" />
           </template>
           <template v-else>

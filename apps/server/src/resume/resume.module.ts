@@ -1,6 +1,7 @@
 import { ResumePdfConfigController } from './resume-pdf-config.controller'
 import { ResumePdfConfigService } from './resume-pdf-config.service'
 import { Module } from '@nestjs/common'
+import { ConfigModule } from '@nestjs/config'
 import { AuditModule } from '../audit/audit.module'
 import { ResumeController } from './resume.controller'
 import { ResumeService } from './resume.service'
@@ -15,7 +16,7 @@ import { ResumePdfRenderer, ResumePdfService } from './resume-pdf.service'
  * 将来加缓存/连接池时会出问题）。
  */
 @Module({
-  imports: [AuditModule],
+  imports: [AuditModule, ConfigModule],
   controllers: [ResumePdfConfigController, ResumeController, ResumePdfController],
   providers: [ResumePdfConfigService, ResumeService, ResumePdfService, ResumePdfRenderer],
   /**

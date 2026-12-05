@@ -26,6 +26,8 @@ export interface EnvConfig {
   JWT_SECRET: string
   JWT_EXPIRES_IN: ExpiresInLiteral
   DATABASE_URL: string
+  /** 个人站首页绑定的稳定用户主键；为空表示首页暂不绑定作者 */
+  RESUME_SITE_OWNER_ID?: string
   /** 日志最小级别阈值；默认 `info`（见 LOG_LEVELS） */
   LOG_LEVEL: LogLevel
   /** 是否把日志**同时**写入本地文件；未配置时 development 默认开、其余环境默认关 */
@@ -130,6 +132,10 @@ export function validateEnv(raw: Record<string, unknown>): EnvConfig {
     errors.push('DATABASE_URL 必须是以 postgresql:// 开头的连接串')
   }
 
+  // 个人站首页作者是后端专用绑定，不给前端 runtimeConfig，也不自动推断账号。
+  // 为空时保留“无首页内容”的 404 空态；非空值只做去空白，实际是否存在由首页查询决定。
+  const resumeSiteOwnerId = String(raw.RESUME_SITE_OWNER_ID ?? '').trim()
+
   const jwtExpiresIn = String(raw.JWT_EXPIRES_IN ?? '2h').trim()
   if (!EXPIRES_IN_PATTERN.test(jwtExpiresIn)) {
     errors.push(`JWT_EXPIRES_IN 格式不对："${jwtExpiresIn}"，应为「数字 + 单位」，如 30m / 2h / 7d`)
@@ -205,6 +211,7 @@ export function validateEnv(raw: Record<string, unknown>): EnvConfig {
     JWT_SECRET: jwtSecret,
     JWT_EXPIRES_IN: jwtExpiresIn as ExpiresInLiteral,
     DATABASE_URL: databaseUrl,
+    RESUME_SITE_OWNER_ID: resumeSiteOwnerId || undefined,
     LOG_LEVEL: logLevel as LogLevel,
     LOG_FILE_ENABLED: logFileEnabled,
     LOG_FILE_DIR: logFileDir,

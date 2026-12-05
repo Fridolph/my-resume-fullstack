@@ -19,6 +19,7 @@ import {
   type ResumeSummaryPage,
   type ResumeDocument,
 } from '@rs/common'
+import { ConfigService } from '@nestjs/config'
 import type { Prisma } from '../generated/prisma/client'
 import type { AuthUser } from '../common/http-context'
 import type { ResumeListDto } from './dto/resume-list.schema'
@@ -46,6 +47,7 @@ export class ResumeService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly auditService: AuditService,
+    private readonly configService?: ConfigService,
   ) {}
 
   /**
@@ -511,20 +513,24 @@ export class ResumeService {
   }
 
   /**
-   * 读「默认展示」的公开草稿 —— 首页（`/`）用它决定访客看到哪一份。
-   *
-   * 没设默认时**不隐式挑一份**（比如"最近更新的"）：那会让"展示哪一份"变得不可预期。
-   * 前端拿到 404 就展示空态，并引导作者去列表页设置默认。
+   * 读站点作者的默认公开草稿 —— 首页（`/`）用它决定访客看到哪一份。
+   * 未绑定、作者无效、没有默认或出现多条默认时都返回 404，不隐式挑选一份。
    */
   async findPublishedDefault(): Promise<ResumeDraftResponse> {
-    const draft = await this.prismaService.resumeDraft.findFirst({
-      where: { resume: this.publishedResume({ isDefault: true }) },
-      include: draftInclude,
-    })
-    if (!draft) {
-      throw new NotFoundException('还没有设为默认展示的简历', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+    const siteOwnerId = this.configService?.get<string>('RESUME_SITE_OWNER_ID')?.trim()
+    if (!siteOwnerId) {
+      throw new NotFoundException('还没有绑定个人站首页作者', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
     }
-    return toResponse(draft)
+
+    const drafts = await this.prismaService.resumeDraft.findMany({
+      where: { resume: this.publishedResume({ isDefault: true, workspaceUserId: siteOwnerId }) },
+      include: draftInclude,
+      take: 2,
+    })
+    if (drafts.length !== 1) {
+      throw new NotFoundException('还没有唯一可展示的默认简历', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+    }
+    return toResponse(drafts[0])
   }
 
   /**
