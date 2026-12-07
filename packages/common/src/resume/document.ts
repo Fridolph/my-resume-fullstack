@@ -754,7 +754,7 @@ export type SaveResumeDraftDto = z.infer<typeof saveResumeDraftSchema>
  */
 export interface ResumeDraftResponse {
   /** 简历稳定身份（integer 自增主键）、内部名称与语言，区别于正文中的姓名。 */
-  resume: { id: number; name: string; locale: string }
+  resume: { id: number; name: string; locale: string; indexable: boolean }
   /** 本次读取或成功保存后返回的草稿版本，用于下一次保存的 expectedRevision。 */
   revision: number
   /** 后端序列化的最近更新时间，不用于替代 revision 的并发检查。 */
@@ -782,6 +782,8 @@ export const resumeSummarySchema = z.strictObject({
   updatedAt: z.string(),
   /** 是否为「默认展示」的简历（每个用户至多一份） */
   isDefault: z.boolean(),
+  /** 作者独立选择的搜索引擎收录意图，不代表已发布或已被收录。 */
+  indexable: z.boolean(),
   /**
    * 发布时间（ISO 字符串）；`null` 表示**未发布** —— 公开读接口看不到它。
    *

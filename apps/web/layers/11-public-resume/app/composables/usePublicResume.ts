@@ -101,5 +101,10 @@ export function usePublicResume(source: MaybeRefOrGetter<'default' | number | nu
   /** 这份简历的 id（就地编辑保存时要用）。在内部收窄联合，调用方不必判断 `kind`。 */
   const resumeId = computed(() => (data.value?.kind === 'ok' ? data.value.data.resume.id : null))
 
-  return { data, document, resumeId, status, emptyReason, isError, refresh, resume }
+  /** 同次公开响应的策略，旧服务端缺字段、空态和故障一律不收录。 */
+  const indexable = computed(
+    () => status.value === 'success' && data.value?.kind === 'ok' && data.value.data.resume.indexable === true,
+  )
+
+  return { indexable, data, document, resumeId, status, emptyReason, isError, refresh, resume }
 }

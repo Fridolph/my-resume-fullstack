@@ -48,6 +48,13 @@ export function createResumeDraftApi() {
         retry: 0,
       }),
     /** 设为默认展示（公开页 `/` 展示的就是它）；返回哪一份成了默认 */
+    setIndexing: (id: number, indexable: boolean) =>
+      $api<{ id: number; indexable: boolean }>(`/resume/${id}/indexing`, {
+        method: 'PATCH',
+        body: { indexable },
+        silent: true,
+        retry: 0,
+      }),
     setDefault: (id: number) =>
       $api<{ id: number }>(`/resume/${id}/default`, { method: 'PATCH', silent: true, retry: 0 }),
     /** 重命名（只改名字，不碰内容与展示配置） */

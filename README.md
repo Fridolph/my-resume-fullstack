@@ -62,6 +62,19 @@ bash apps/server/scripts/test-resume-isolated.sh
 
 鉴权采用 Nest Passport 集成：`@nestjs/jwt` 签发令牌，`passport-jwt` 提取 Bearer token、验签与检查过期，JwtStrategy 查询当前数据库身份；全局 Guard 保留 `@Public()` 和统一错误码。每次请求恢复当前角色权限，不启用服务器 session。
 
+## 公开简历收录设置（#68）
+
+每份简历独立设置“允许搜索引擎收录”，默认关闭；不代表已发布或授予访问权。
+本人列表的收录设置由 web `/my-resumes` 与 admin `/resume` 各自的业务组件承载，权限沿用各端身份能力，不把业务判断下沉通用 UI。公开首页和指定简历页从同次响应输出 SSR robots；分享始终 noindex。设计、迁移边界和验证证据见 [收录规则设计](./docs/server/12_公开简历收录规则_设计.md) 与 [DAO-062](./dao/tasks/DAO-062-公开简历收录规则.md)。UI 仍待 Owner 实看，不能把工作区实现写成已发布。
+
+运行新版服务端前，需先在已确认目标库应用 `20261207000000_resume_indexable`（只有默认 false 的增量列），再部署服务端与前端；应用回退保留列。当前只授权隔离库验证，未应用日常数据库。隔离验证入口（依赖先 `pnpm build`、本机 PostgreSQL 工具与 Playwright 浏览器）：
+
+```bash
+RESUME_TEST_BROWSER_CHANNEL=chrome bash apps/server/scripts/test-resume-indexing-isolated.sh
+```
+
+脚本使用固定隔离端口，拒绝占用端口、独立临时 PostgreSQL 和合成账号，退出时清理服务与数据库；不读取项目私有配置。省略 channel 时使用已安装的 Playwright Chromium。OpenAPI 本轮生成使用 `pnpm --filter @rs/server exec node scripts/resume-openapi.mjs --indexing-only`，定向同步收录契约，避免混入旧文档生成器的其他变更。
+
 ## 工程约定
 
 - 使用 pnpm workspace 与 Turborepo 管理多应用和共享包。

@@ -12,6 +12,7 @@ import { TraceId } from '../common/decorators/trace-id.decorator'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
 import { resumeListSchema, type ResumeListDto } from './dto/resume-list.schema'
 import { resumeDisplayUpdateSchema, type ResumeDisplayUpdateDto } from './dto/resume-display.schema'
+import { resumeIndexingSchema, type ResumeIndexingDto } from './dto/resume-indexing.schema'
 import { resumePublishSchema, type ResumePublishDto } from './dto/resume-publish.schema'
 import { Public } from '../auth/decorators/public.decorator'
 import type { AuthUser } from '../common/http-context'
@@ -153,6 +154,17 @@ export class ResumeController {
     @TraceId() traceId: string,
   ) {
     return this.resumeService.setPublished(id, resumePublishDto.published, currentUser, { requestId: traceId })
+  }
+
+  /** 设置本人简历的收录意图；事务内审计，不能借此发布或修改正文。 */
+  @Patch(':id/indexing')
+  setIndexing(
+    @Param('id', { schema: resumePrimaryKeySchema }) id: number,
+    @Body({ schema: resumeIndexingSchema }) resumeIndexingDto: ResumeIndexingDto,
+    @CurrentUser() currentUser: AuthUser,
+    @TraceId() traceId: string,
+  ) {
+    return this.resumeService.setIndexing(id, resumeIndexingDto.indexable, currentUser, { requestId: traceId })
   }
 
   /**

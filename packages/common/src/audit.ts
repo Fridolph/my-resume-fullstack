@@ -38,6 +38,8 @@ export const AUDIT_ACTIONS = {
    * 同一件事的两个方向，两个动作会让查询分支与文案都翻倍。
    */
   resumeSetPublished: 'resume.set_published',
+  /** 设置独立收录意图 */
+  resumeSetIndexing: 'resume.set_indexing',
   /** 创建账号 */
   userCreate: 'user.create',
   /** 删除账号 */
@@ -70,6 +72,7 @@ export const AUDIT_METADATA_WHITELIST: Record<AuditAction, readonly string[]> = 
   [AUDIT_ACTIONS.resumeDelete]: ['revision', 'sectionCount', 'wasDefault'],
   [AUDIT_ACTIONS.resumeSetDefault]: ['previousDefaultId'],
   [AUDIT_ACTIONS.resumeSetPublished]: ['published'],
+  [AUDIT_ACTIONS.resumeSetIndexing]: ['indexable'],
   [AUDIT_ACTIONS.userCreate]: ['roleKeys'],
   [AUDIT_ACTIONS.userDelete]: ['roleKeys'],
   [AUDIT_ACTIONS.roleChange]: ['before', 'after'],

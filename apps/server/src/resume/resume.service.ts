@@ -6,6 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import {
+  AUDIT_ACTIONS,
+  AUDIT_RESOURCE_TYPES,
   buildResumeDocument,
   defaultResumePdfConfig,
   resumeDocumentSchema,
@@ -30,7 +32,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AuditService } from '../audit/audit.service'
 import type { AuditContext } from '../audit/audit.types'
 
-const draftInclude = { resume: { select: { id: true, name: true, locale: true } } } as const
+const draftInclude = { resume: { select: { id: true, name: true, locale: true, indexable: true } } } as const
 type DraftRecord = Prisma.ResumeDraftGetPayload<{ include: typeof draftInclude }>
 
 function toResponse(draft: DraftRecord): ResumeDraftResponse {
@@ -200,6 +202,39 @@ export class ResumeService {
       },
       { isolationLevel: 'ReadCommitted' },
     )
+  }
+
+  /**
+   * 原子设置本人简历的收录意图，与发布资格一致；搜索指令不授予访问权。
+   *
+   * 条件更新同时检查归属与账号有效性，避免先读他人资料；审计失败时事务回滚。
+   * 只赋值一个字段，不推进正文 revision，不改变发布、默认或分享链接。
+   * 同份并发写按数据库提交顺序生效，无需跨简历工作区锁。
+   */
+  async setIndexing(
+    id: number,
+    indexable: boolean,
+    currentUser: AuthUser,
+    context: AuditContext = {},
+  ): Promise<{ id: number; indexable: boolean }> {
+    this.assertEditable(currentUser)
+    return this.prismaService.$transaction(async transaction => {
+      const updated = await transaction.resume.updateMany({
+        where: this.ownedResume(id, currentUser),
+        data: { indexable },
+      })
+      if (updated.count === 0) {
+        throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+      }
+      await this.auditService.record(transaction, currentUser, {
+        action: AUDIT_ACTIONS.resumeSetIndexing,
+        resourceType: AUDIT_RESOURCE_TYPES.resume,
+        resourceId: String(id),
+        metadata: { indexable },
+        requestId: context.requestId,
+      })
+      return { id, indexable }
+    })
   }
 
   /**
@@ -391,6 +426,7 @@ export class ResumeService {
           name: true,
           locale: true,
           isDefault: true,
+          indexable: true,
           publishedAt: true,
           draft: { select: { revision: true, updatedAt: true } },
         },
@@ -408,6 +444,7 @@ export class ResumeService {
         revision: resume.draft.revision,
         updatedAt: resume.draft.updatedAt.toISOString(),
         isDefault: resume.isDefault,
+        indexable: resume.indexable,
         publishedAt: resume.publishedAt?.toISOString() ?? null,
       })
     }

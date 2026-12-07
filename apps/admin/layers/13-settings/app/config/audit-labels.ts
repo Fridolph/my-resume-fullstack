@@ -20,6 +20,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   [AUDIT_ACTIONS.resumeDelete]: '删除简历',
   [AUDIT_ACTIONS.resumeSetDefault]: '设为默认展示',
   [AUDIT_ACTIONS.resumeSetPublished]: '发布 / 取消发布',
+  [AUDIT_ACTIONS.resumeSetIndexing]: '设置搜索引擎收录',
   [AUDIT_ACTIONS.userCreate]: '创建账号',
   [AUDIT_ACTIONS.userDelete]: '删除账号',
   [AUDIT_ACTIONS.roleChange]: '变更角色',
@@ -87,6 +88,11 @@ export function summarizeAudit(row: AuditLogRow): string {
     case AUDIT_ACTIONS.resumeSetPublished: {
       if (typeof meta.published !== 'boolean') return '—'
       return meta.published ? '已发布（公开可见）' : '已取消发布（不再公开）'
+    }
+
+    case AUDIT_ACTIONS.resumeSetIndexing: {
+      if (typeof meta.indexable !== 'boolean') return '—'
+      return meta.indexable ? '允许搜索引擎收录' : '禁止搜索引擎收录'
     }
 
     case AUDIT_ACTIONS.userCreate:

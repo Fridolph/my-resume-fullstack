@@ -187,11 +187,21 @@
         "summary": "读取本人资料",
         "description": "任意有效登录角色可读取本人完整安全投影；该路由声明在 /user/{id} 之前。",
         "operationId": "getMyUserProfile",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
-          "200": { "$ref": "#/components/responses/UserProfileSuccess" },
-          "401": { "$ref": "#/components/responses/UnauthorizedError" },
-          "404": { "$ref": "#/components/responses/UserNotFoundError" }
+          "200": {
+            "$ref": "#/components/responses/UserProfileSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/UserNotFoundError"
+          }
         }
       }
     },
@@ -201,25 +211,51 @@
         "summary": "查询用户列表",
         "description": "要求 admin 或 super_admin 且具备 Settings.Users:view。admin 列表的 email/phone 为掩码值，且 q 不按联系方式匹配；super_admin 返回完整联系方式。",
         "operationId": "listUsers",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
           {
             "name": "pageSize",
             "in": "query",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
           },
           {
             "name": "q",
             "in": "query",
             "description": "admin 仅按用户名/昵称；super_admin 另可按邮箱/手机号",
-            "schema": { "type": "string", "maxLength": 80 }
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
           }
         ],
         "responses": {
-          "200": { "$ref": "#/components/responses/UserListSuccess" },
-          "401": { "$ref": "#/components/responses/UnauthorizedError" },
-          "403": { "$ref": "#/components/responses/UserViewForbiddenError" }
+          "200": {
+            "$ref": "#/components/responses/UserListSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserViewForbiddenError"
+          }
         }
       },
       "post": {
@@ -295,12 +331,24 @@
         "summary": "查询用户详情",
         "description": "要求 admin 或 super_admin 且具备 Settings.Users:view。已授权的详情返回完整 email/phone；不存在或已删除统一 404。",
         "operationId": "getManagedUser",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
-          "200": { "$ref": "#/components/responses/UserProfileSuccess" },
-          "401": { "$ref": "#/components/responses/UnauthorizedError" },
-          "403": { "$ref": "#/components/responses/UserViewForbiddenError" },
-          "404": { "$ref": "#/components/responses/UserNotFoundError" }
+          "200": {
+            "$ref": "#/components/responses/UserProfileSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/UserViewForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/UserNotFoundError"
+          }
         }
       },
       "patch": {
@@ -1386,6 +1434,91 @@
           }
         }
       }
+    },
+    "/resume/{id}/indexing": {
+      "patch": {
+        "tags": ["Resume"],
+        "summary": "设置本人简历的搜索引擎收录意图",
+        "description": "需要管理员角色及 Resume.Sections:edit。仅改 indexable，同事务审计，不改变正文 revision、发布、默认或分享；收录不代表公开访问权限。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["indexable"],
+                "properties": {
+                  "indexable": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "设置成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": ["id", "indexable"],
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "indexable": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ResumeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResumeNotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1824,12 +1957,24 @@
         "properties": {
           "items": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/UserProfile" },
+            "items": {
+              "$ref": "#/components/schemas/UserProfile"
+            },
             "description": "admin 列表中的 email/phone 是服务端掩码值；super_admin 列表为完整值"
           },
-          "total": { "type": "integer", "minimum": 0 },
-          "page": { "type": "integer", "minimum": 1 },
-          "pageSize": { "type": "integer", "minimum": 1, "maximum": 100 }
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
         }
       },
       "CreatedUser": {
@@ -3969,7 +4114,7 @@
         "properties": {
           "resume": {
             "type": "object",
-            "required": ["id", "name", "locale"],
+            "required": ["id", "name", "locale", "indexable"],
             "properties": {
               "id": {
                 "type": "integer"
@@ -3979,6 +4124,10 @@
               },
               "locale": {
                 "type": "string"
+              },
+              "indexable": {
+                "type": "boolean",
+                "default": false
               }
             }
           },
@@ -6223,12 +6372,12 @@
       },
       "ResumeSummary": {
         "type": "object",
-        "description": "列表项：不含正文；revision 与 updatedAt 取自该简历的当前草稿。",
-        "required": ["id", "name", "locale", "revision", "updatedAt"],
         "properties": {
           "id": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991
           },
           "name": {
             "type": "string",
@@ -6243,13 +6392,26 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991
           },
           "updatedAt": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "indexable": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "nullable": true,
+            "type": "string"
           }
-        }
+        },
+        "required": ["id", "name", "locale", "revision", "updatedAt", "isDefault", "indexable", "publishedAt"],
+        "additionalProperties": false
       },
       "ResumeSummaryPage": {
         "type": "object",
@@ -6938,8 +7100,17 @@
           "application/json": {
             "schema": {
               "allOf": [
-                { "$ref": "#/components/schemas/ApiSuccess" },
-                { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/UserListPage" } } }
+                {
+                  "$ref": "#/components/schemas/ApiSuccess"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/UserListPage"
+                    }
+                  }
+                }
               ]
             }
           }
@@ -6949,7 +7120,9 @@
         "description": "缺少用户管理查询授权",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
             "example": {
               "code": 403,
               "data": null,
@@ -7339,7 +7512,7 @@
         }
       },
       "ResumeSummaryListSuccess": {
-        "description": "本人未删除的简历列表（按创建时间倒序，不含正文）",
+        "description": "本人未删除的简历分页列表（支持筛选与排序，不含正文）",
         "content": {
           "application/json": {
             "schema": {
@@ -7351,9 +7524,24 @@
                   "type": "object",
                   "properties": {
                     "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/ResumeSummary"
+                      "type": "object",
+                      "required": ["items", "total", "page", "pageSize"],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ResumeSummary"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "pageSize": {
+                          "type": "integer"
+                        }
                       }
                     }
                   }

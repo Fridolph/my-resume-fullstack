@@ -17,7 +17,7 @@ function publicationFixture() {
   })
   let draft = {
     resumeId: 67,
-    resume: { id: 67, name: '发布语义测试', locale: 'zh-CN' },
+    resume: { id: 67, name: '发布语义测试', locale: 'zh-CN', indexable: false },
     revision: 1,
     updatedAt: new Date('2026-12-01T00:00:00Z'),
     document,

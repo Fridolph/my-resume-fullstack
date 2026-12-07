@@ -178,6 +178,8 @@ model Resume {
   /// 用可空时间戳而不是布尔：一个字段同时表达「是否发布」与「何时发布」，
   /// 且判据只有一条（IS NULL / IS NOT NULL），不会随「某些历史数据是例外」而漂移。
   publishedAt DateTime? @map("published_at")
+  /// 独立收录意图，不授予公开访问；新旧简历默认关闭，取消发布不清除此设置。
+  indexable Boolean @default(false)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
   workspace ResumeWorkspace @relation(fields: [workspaceUserId], references: [userId], onDelete: Restrict)

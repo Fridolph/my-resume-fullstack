@@ -60,6 +60,13 @@ export function createResumeApi() {
     /** 读取本人草稿（完整文档 + 当前 revision），编辑页的入口数据 */
     /** 设为默认展示（互斥：会取消本人其他简历的默认），返回更新后的完整列表 */
     /** 设为默认展示；返回哪一份成了默认（列表由调用方重新拉取） */
+    setIndexing: (id: number, indexable: boolean) =>
+      $api<{ id: number; indexable: boolean }>(`/resume/${id}/indexing`, {
+        method: 'PATCH',
+        body: { indexable },
+        silent: true,
+        retry: 0,
+      }),
     setDefault: (id: number) =>
       $api<{ id: number }>(`/resume/${id}/default`, { method: 'PATCH', silent: true, retry: 0 }),
     getDraft: (id: number) => $api<ResumeDraftResponse>(`/resume/${id}/draft`, { silent: true, retry: 0 }),

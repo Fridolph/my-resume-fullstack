@@ -23,6 +23,7 @@ const valid = computed(() => Number.isInteger(resumeId.value) && resumeId.value 
 
 // ⚠️ 别名：本页已有 `resumeId`（来自路由参数），composable 返回的那个必须改名，否则互相遮蔽
 const {
+  indexable,
   document,
   resumeId: publishedResumeId,
   status,
@@ -49,6 +50,7 @@ const pageTitle = computed(() => {
 })
 
 useSeoMeta({
+  robots: () => (indexable.value ? 'index, follow' : 'noindex, nofollow'),
   title: () => pageTitle.value,
   description: () => document.value?.display.brand.description || '在线简历',
 })

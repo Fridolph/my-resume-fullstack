@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import {
   resumeDocumentSchema,
+  resumeSummarySchema,
   resumeDraftInputSchema,
   resumePdfExportSchema,
   resumePdfConfigSchema,
@@ -9,6 +10,7 @@ import {
 } from '@rs/common'
 
 const spec = JSON.parse(readFileSync(new URL('../../../docs/server/openapi.json', import.meta.url), 'utf8'))
+const indexingSpec = process.argv.includes('--indexing-only') ? structuredClone(spec) : null
 const ref = name => ({ $ref: `#/components/schemas/${name}` })
 const responseRef = name => ({ $ref: `#/components/responses/${name}` })
 const jsonContent = schema => ({ 'application/json': { schema } })
@@ -47,26 +49,20 @@ spec.components.schemas.ResumeDraft = {
   properties: {
     resume: {
       type: 'object',
-      required: ['id', 'name', 'locale'],
-      properties: { id: { type: 'integer' }, name: { type: 'string' }, locale: { type: 'string' } },
+      required: ['id', 'name', 'locale', 'indexable'],
+      properties: {
+        id: { type: 'integer' },
+        name: { type: 'string' },
+        locale: { type: 'string' },
+        indexable: { type: 'boolean', default: false },
+      },
     },
     revision: { type: 'integer', minimum: 1 },
     updatedAt: { type: 'string', format: 'date-time' },
     document: ref('ResumeDocument'),
   },
 }
-spec.components.schemas.ResumeSummary = {
-  type: 'object',
-  description: '列表项：不含正文；revision 与 updatedAt 取自该简历的当前草稿。',
-  required: ['id', 'name', 'locale', 'revision', 'updatedAt'],
-  properties: {
-    id: { type: 'integer', minimum: 1 },
-    name: { type: 'string', minLength: 1, maxLength: 80 },
-    locale: { type: 'string', minLength: 1, maxLength: 20, pattern: '^[A-Za-z0-9-]+$' },
-    revision: { type: 'integer', minimum: 1 },
-    updatedAt: { type: 'string', format: 'date-time' },
-  },
-}
+spec.components.schemas.ResumeSummary = z.toJSONSchema(resumeSummarySchema, { target: 'openapi-3.0' })
 spec.components.schemas.RenameResume = {
   type: 'object',
   description: '只收 name：id / locale / document 各有各的接口，混进同一个 PATCH 会让改名变成一次隐式的整体覆盖。',
@@ -89,11 +85,25 @@ spec.components.responses.ResumeDraftSuccess = {
   content: jsonContent({ allOf: [ref('ApiSuccess'), { type: 'object', properties: { data: ref('ResumeDraft') } }] }),
 }
 spec.components.responses.ResumeSummaryListSuccess = {
-  description: '本人未删除的简历列表（按创建时间倒序，不含正文）',
+  description: '本人未删除的简历分页列表（支持筛选与排序，不含正文）',
   content: jsonContent({
     allOf: [
       ref('ApiSuccess'),
-      { type: 'object', properties: { data: { type: 'array', items: ref('ResumeSummary') } } },
+      {
+        type: 'object',
+        properties: {
+          data: {
+            type: 'object',
+            required: ['items', 'total', 'page', 'pageSize'],
+            properties: {
+              items: { type: 'array', items: ref('ResumeSummary') },
+              total: { type: 'integer' },
+              page: { type: 'integer' },
+              pageSize: { type: 'integer' },
+            },
+          },
+        },
+      },
     ],
   }),
 }
@@ -312,4 +322,52 @@ for (const [path, isPreset] of [
     },
   }
 }
-process.stdout.write(JSON.stringify(spec, null, 2) + '\n')
+spec.paths['/resume/{id}/indexing'] = {
+  patch: {
+    tags: ['Resume'],
+    summary: '设置本人简历的搜索引擎收录意图',
+    description:
+      '需要管理员角色及 Resume.Sections:edit。仅改 indexable，同事务审计，不改变正文 revision、发布、默认或分享；收录不代表公开访问权限。',
+    security: [{ bearerAuth: [] }],
+    parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', minimum: 1 } }],
+    requestBody: {
+      required: true,
+      content: jsonContent({
+        type: 'object',
+        additionalProperties: false,
+        required: ['indexable'],
+        properties: { indexable: { type: 'boolean' } },
+      }),
+    },
+    responses: {
+      200: {
+        description: '设置成功',
+        content: jsonContent({
+          allOf: [
+            ref('ApiSuccess'),
+            {
+              type: 'object',
+              properties: {
+                data: {
+                  type: 'object',
+                  required: ['id', 'indexable'],
+                  properties: { id: { type: 'integer' }, indexable: { type: 'boolean' } },
+                },
+              },
+            },
+          ],
+        }),
+      },
+      ...errors,
+      403: responseRef('ResumeForbidden'),
+      404: responseRef('ResumeNotFound'),
+    },
+  },
+}
+if (indexingSpec) {
+  for (const name of ['ResumeDraft', 'ResumeSummary'])
+    indexingSpec.components.schemas[name] = spec.components.schemas[name]
+  indexingSpec.components.responses.ResumeSummaryListSuccess = spec.components.responses.ResumeSummaryListSuccess
+  indexingSpec.paths['/resume/{id}/indexing'] = spec.paths['/resume/{id}/indexing']
+}
+process.stdout.write(JSON.stringify(indexingSpec ?? spec, null, 2) + '\n')
