@@ -19,7 +19,7 @@
 | R08 / F03 字段显示 | [#64 六项展示开关](https://github.com/Fridolph/my-resume-fullstack/issues/64) | `review-ready`，Owner 已实看通过并授权提交推送；只控制网页/PDF 呈现、公开 API 保留原数据；实施与证据见 [DAO-057](../../dao/tasks/DAO-057-六项展示开关设计与闭环.md) |
 | R02 / F04 默认唯一 | [#65 默认简历并发](https://github.com/Fridolph/my-resume-fullstack/issues/65) | `done`：工作区锁与 ReadCommitted、临时真库交错/审计回滚及 HTTP 已验证，2026-12-04 合入 dev；见 [DAO-058](../../dao/tasks/DAO-058-默认简历并发唯一性.md)，不改表或修复日常数据 |
 | R03 / F04 首页归属 | [#66 首页作者选择](https://github.com/Fridolph/my-resume-fullstack/issues/66) | 方案已确认并实现：`RESUME_SITE_OWNER_ID` 按稳定 userId 绑定个人站作者，未绑定/不可用/多默认时 404，不回退他人；真实配置后的 HTTP 与人工验收待补 |
-| R04/R05 / F04 公开承诺 | [#67 发布与分享语义](https://github.com/Fridolph/my-resume-fullstack/issues/67) | [DAO-061](../../dao/tasks/DAO-061-发布内容与分享限制语义.md) 已形成入口/身份/PDF 矩阵及分端候选设计；待确认保存后公开读取最新草稿的语义，再补提示与针对性验证，不自动开发快照 |
+| R04/R05 / F04 公开承诺 | [#67 发布与分享语义](https://github.com/Fridolph/my-resume-fullstack/issues/67) | [DAO-061](../../dao/tasks/DAO-061-发布内容与分享限制语义.md)：已确认保存后首页/指定公开页读取最新内容，补回归验证；分享是否固定节点单独澄清，提示/完整运行验收仍待补，不自动开发快照 |
 | R06 / F04 SEO | [#68 收录开关或明确延期](https://github.com/Fridolph/my-resume-fullstack/issues/68) | 依赖 #66/#67；若实施持久化字段先确认迁移，若延期记录决定和当前限制 |
 | R09 / F02 工作入口 | [#69 Dashboard 真实化](https://github.com/Fridolph/my-resume-fullstack/issues/69) | 用现有简历数据/有效入口取代假数据，或明确 Demo；先确认最小页面方案，不扩统计后台 |
 | R09 / 跨模块承诺 | [#70 帮助与有效入口](https://github.com/Fridolph/my-resume-fullstack/issues/70) | 导航切片已自测、待 Owner 界面验收，见 [DAO-055](../../dao/tasks/DAO-055-管理端业务导航清理.md)；帮助、注册/找回、AI 回退仍待分片处理，公开说明依赖 #67 |
