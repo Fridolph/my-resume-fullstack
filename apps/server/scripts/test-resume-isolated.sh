@@ -16,6 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+trap 'if [[ -s "$resume_test_dir/server.log" ]]; then tail -n 25 "$resume_test_dir/server.log" >&2; fi' ERR
 
 for resume_command in initdb pg_ctl pnpm curl node; do
   command -v "$resume_command" >/dev/null || { printf 'Missing command: %s\n' "$resume_command"; exit 1; }
@@ -37,10 +38,11 @@ pnpm --filter @rs/common build
 pnpm --filter @rs/server build
 initdb -D "$resume_test_dir/data" -U resume_test --auth-local=trust --auth-host=trust >/dev/null
 pg_ctl -D "$resume_test_dir/data" -l "$resume_test_dir/postgres.log" -o "-h 127.0.0.1 -p 55433 -k $resume_test_dir" start >/dev/null
+printf 'Isolated DB: %s on 127.0.0.1:55433; API: 127.0.0.1:4059; 3 synthetic accounts\n' "$(initdb --version)"
 DOTENV_CONFIG_PATH="$resume_test_dir/no-env" DATABASE_URL="$resume_test_database_url" pnpm --filter @rs/server db:migrate:deploy
 (
   cd "$resume_test_dir"
-  NODE_ENV=test DATABASE_URL="$resume_test_database_url" JWT_SECRET=dao028-isolated-test-secret PORT=4059 exec node "$resume_repo_dir/apps/server/dist/main.js"
+  NODE_ENV=test LOG_FILE_ENABLED=false DATABASE_URL="$resume_test_database_url" JWT_SECRET=dao028-isolated-test-secret PORT=4059 exec node "$resume_repo_dir/apps/server/dist/main.js"
 ) >"$resume_test_dir/server.log" 2>&1 &
 resume_server_pid=$!
 resume_server_ready=false
