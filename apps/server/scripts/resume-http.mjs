@@ -3,6 +3,7 @@ import { PrismaClient } from '../dist/generated/prisma/client.js'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { defaultResumePdfConfig } from '@rs/common'
 import { hashPassword } from '../dist/common/password.js'
+import { verifyDisplayOptions } from './resume-display-http.mjs'
 // ⚠️ 这个 fixture **不在** `@rs/common` 的构建产物里（它的 tsconfig 只编 `src`），
 // 所以必须指向 `.ts` 源文件，并由 `tsx` 直接运行本脚本（见 package.json 的 test:resume:http）。
 // 之前写的是 `.mjs` —— 扩展名与产物都不对，脚本一启动就 import 失败。
@@ -50,6 +51,8 @@ try {
     create: { roleId: editor.id, permissionId: permission.id },
     update: {},
   })
+  const displayPermission = await prisma.permission.create({ data: { key: 'Resume.Display:edit' } })
+  await prisma.rolePermission.create({ data: { roleId: editor.id, permissionId: displayPermission.id } })
   for (const [username, role] of [
     ['resume_editor', editor],
     ['resume_other', editor],
@@ -200,6 +203,14 @@ try {
   )
   assert.equal(await prisma.resume.findUnique({ where: { id } }), null)
   assert.equal(await prisma.resumeDraft.findUnique({ where: { resumeId: id } }), null)
+  await verifyDisplayOptions({
+    prisma,
+    request,
+    token,
+    otherToken,
+    readerToken,
+    otherResumeId: minimal.body.data.resume.id,
+  })
   console.log(`PASS: ${checkedRequests} 个 HTTP 请求。覆盖会话、权限、列表、创建、重命名、草稿并发、发布与硬删除级联。`)
 } finally {
   await prisma.$disconnect()
