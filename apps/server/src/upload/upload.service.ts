@@ -47,18 +47,18 @@ export class UploadService {
     }
 
     const now = new Date()
-    const results: UploadedFile[] = []
-
-    for (const file of files) {
+    const checkedFiles = files.map(file => {
       const checked = validateUpload(file)
       if (!checked.ok) {
-        // 整批拒绝而不是跳过这一个：部分成功会让调用方拿到"数量对不上"的结果，
-        // 而前端通常只提示一次；宁可让它重传整批，也不要留下难以解释的半数成功。
         throw new BadRequestException(`文件「${file.originalname}」${checked.reason}`, {
           errorCode: API_ERROR_CODES.UPLOAD_INVALID,
         })
       }
+      return { file, checked }
+    })
+    const results: UploadedFile[] = []
 
+    for (const { file, checked } of checkedFiles) {
       const relativePath = buildRelativePath({ purpose, ext: checked.ext, uuid: randomUUID(), now })
       const absolutePath = join(UPLOAD_ROOT, relativePath)
 

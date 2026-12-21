@@ -24,7 +24,7 @@
 
 - [`DAO-035` 共享层治理](./tasks/DAO-035-共享层治理.md) —— `in-progress`：清理与搬移已完成。DAO-038 又新增一个共享项：`packages/ui/app/composables/useResumeThemeVariables.ts`（主题变量计算，消掉"预览简化版 / 公开页完整版"两份分叉）。
 
-- [`DAO-036` 通用上传端点](./tasks/DAO-036-通用上传端点.md) —— `planned`（等排期）：admin 的 4 个 upload 组件依赖 `POST /api/masterData/file/multipleUpload`，**实测 404**（模板遗留路径），且这些组件**没有任何调用点**。
+- [`DAO-036` 通用上传端点](./tasks/DAO-036-通用上传端点.md) —— `done`：上传端点、头像资料回写、静态资源解析与桌面/移动端关键路径已验证；孤儿清理与私密文件读取另开任务。
 
 ## 可观测性（2026-10-16 新立，对应 #52 / #53）
 

@@ -88,21 +88,26 @@ function withPurpose(formData: FormData, purpose?: UploadPurpose): FormData {
  *
  * 为什么保留旧形状：`~/types/file` 被 4 个 upload 组件与两个 composable 使用，
  * 一次全改会把"接上传接口"变成"重构上传组件"。适配器让这一步零风险。
+ * 本地存储返回的站点根路径相对于上传服务解析，供预览及要求 HTTP(S) URL 的资料接口使用。
  *
  * ⚠️ 后续该收掉的：旧形状**没有 id / size / mime**，而简历域需要它们
  *（比如把文件 id 写进文档、或在列表里显示大小）。等组件本身要改时，
  * 直接换成共享的 `UploadedFile`，删掉这个适配器。
  */
-function toLegacyUploadedFile(row: SharedUploadedFile): UploadedFile {
+function toLegacyUploadedFile(row: SharedUploadedFile, endpoint: string): UploadedFile {
+  const url = new URL(row.url, endpoint)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('上传返回的文件地址无效')
+  }
   return {
     fileName: row.name,
-    originalFilePath: row.url,
+    originalFilePath: url.href,
     thumbnailFilePath: null,
   }
 }
 
 /** 按 `{ code, data, message }`（packages/common）解包；字符串响应先 JSON.parse */
-function unwrapUploadResponse(responseText: string, status: number): UploadedFile[] {
+function unwrapUploadResponse(responseText: string, status: number, endpoint: string): UploadedFile[] {
   let payload: UploadResponsePayload
   try {
     payload = JSON.parse(responseText || '{}') as UploadResponsePayload
@@ -117,7 +122,7 @@ function unwrapUploadResponse(responseText: string, status: number): UploadedFil
     // 而模板遗留的 `~/types/file` 是 `{ fileName, originalFilePath, thumbnailFilePath }`。
     // 硬转不会报错，但消费方读 `fileName` 会拿到 `undefined` —— 又是一个"看起来通了"的坑。
     const rows = Array.isArray(payload.data) ? (payload.data as SharedUploadedFile[]) : []
-    return rows.map(toLegacyUploadedFile)
+    return rows.map(row => toLegacyUploadedFile(row, endpoint))
   }
 
   throw new Error(payload.message || 'Request failed')
@@ -144,6 +149,7 @@ export function uploadFiles(
       return
     }
 
+    const endpoint = new URL(uploadUrl(), window.location.origin).href
     const xhr = new XMLHttpRequest()
     let handleAbort = () => {}
     const cleanup = () => signal?.removeEventListener('abort', handleAbort)
@@ -170,13 +176,13 @@ export function uploadFiles(
     xhr.addEventListener('load', () => {
       cleanup()
       try {
-        resolve(unwrapUploadResponse(xhr.responseText, xhr.status))
+        resolve(unwrapUploadResponse(xhr.responseText, xhr.status, xhr.responseURL || endpoint))
       } catch (err) {
         reject(err)
       }
     })
 
-    xhr.open('POST', uploadUrl(), true)
+    xhr.open('POST', endpoint, true)
     // 新端点走全局 JWT Guard：不带头会 401（旧模板接口没有鉴权，所以这里原来是缺的）
     const token = readToken()
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
