@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMediaQuery } from '@vueuse/core'
 import { adminBrand, adminExternalNavigation, adminNavigation } from '../config/admin-navigation'
 
 /**
@@ -14,8 +15,13 @@ import { adminBrand, adminExternalNavigation, adminNavigation } from '../config/
  * `title` 会作为 Sticky Header 的标题，也支持 `breadcrumbs`。
  */
 const route = useRoute()
-const sidebarOpen = ref(true)
+const mobileNavigationOpen = ref(false)
 const sidebarCollapsed = ref(false)
+const isDesktop = useMediaQuery('(min-width: 1024px)')
+
+watch(isDesktop, desktop => {
+  if (desktop) mobileNavigationOpen.value = false
+})
 
 const pageTitle = computed(() => (typeof route.meta.title === 'string' ? route.meta.title : 'Dashboard'))
 
@@ -31,7 +37,7 @@ const showHeaderSearch = computed(() => route.meta.headerSearch === true)
 <template>
   <UDashboardGroup unit="rem" class="min-h-dvh" style="--ui-header-height: 4rem">
     <AdminSidebar
-      v-model:open="sidebarOpen"
+      v-model:open="mobileNavigationOpen"
       v-model:collapsed="sidebarCollapsed"
       :brand="adminBrand"
       :items="adminNavigation"

@@ -12,7 +12,7 @@ withDefaults(defineProps<AdminSidebarProps>(), {
   brand: () => ({ name: 'Admin Studio', mark: 'A', href: '/' }),
 })
 
-const open = defineModel<boolean>('open', { default: true })
+const open = defineModel<boolean>('open', { default: false })
 const collapsed = defineModel<boolean>('collapsed', { default: false })
 </script>
 

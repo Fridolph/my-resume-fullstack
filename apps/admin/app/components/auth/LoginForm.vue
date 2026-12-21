@@ -12,8 +12,6 @@ interface LoginFormProps {
   error?: string
   title?: string
   submitLabel?: string
-  forgotPasswordTo?: string
-  createAccountTo?: string
 }
 
 const props = withDefaults(defineProps<LoginFormProps>(), {
@@ -21,8 +19,6 @@ const props = withDefaults(defineProps<LoginFormProps>(), {
   error: '',
   title: 'Sign in',
   submitLabel: 'Sign in',
-  forgotPasswordTo: '/forgot-password',
-  createAccountTo: '/register',
 })
 
 const emit = defineEmits<{
@@ -79,20 +75,11 @@ function handleSubmit(event: { data: LoginCredentials }) {
     </template>
 
     <template #validation>
-      <div class="flex items-center justify-between gap-4">
-        <ULink :to="forgotPasswordTo" class="text-sm font-medium text-primary hover:underline">
-          Forgot password?
-        </ULink>
-      </div>
-
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="error" />
     </template>
 
     <template #footer>
-      <p class="text-center text-sm text-muted">
-        New here?
-        <ULink :to="createAccountTo" class="font-medium text-primary hover:underline"> Create an account </ULink>
-      </p>
+      <p class="text-center text-sm text-muted">使用已有账号登录管理后台</p>
     </template>
   </UAuthForm>
 </template>
