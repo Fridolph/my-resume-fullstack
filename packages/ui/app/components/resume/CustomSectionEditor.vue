@@ -12,7 +12,7 @@ import { resumeRichTextToolbarItems } from '../../config/resume-rich-text-toolba
  * - `textList` / `tagCloud` — 一个多行输入框，一行一条（两种的差别只在渲染，输入体验一样）
  * - `timeline` — 结构化条目（时间 / 标题 / 说明），可增删
  *
- * ⚠️ 它只编辑**草稿形状**（`ResumeCustomSectionDraft`：纯字符串、无 id），
+ * 它只编辑**草稿形状**（`ResumeCustomSectionDraft`），
  * 与契约的往返由 `@rs/common` 的 `toCustomSectionDraft` / `fromCustomSectionDraft` 负责 ——
  * 这样编辑器不必理解 id 生成与日期模式，也不会与另一端的实现漂移。
  *
@@ -66,7 +66,7 @@ watch(
 )
 
 function addTimelineItem() {
-  draft.value.timeline.push({ time: '', title: '', description: '' })
+  draft.value.timeline.push({ id: globalThis.crypto.randomUUID(), time: '', title: '', description: '' })
 }
 
 function removeTimelineItem(index: number) {
@@ -120,7 +120,7 @@ function removeTimelineItem(index: number) {
       <div class="space-y-2">
         <div
           v-for="(item, index) in draft.timeline"
-          :key="index"
+          :key="item.id"
           class="grid gap-2 rounded-lg border border-default p-2 sm:grid-cols-[8rem_minmax(0,1fr)_auto]"
         >
           <UInput v-model="item.time" size="sm" placeholder="2024" aria-label="时间" />

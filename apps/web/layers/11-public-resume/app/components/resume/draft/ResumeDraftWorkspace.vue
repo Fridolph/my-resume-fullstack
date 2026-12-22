@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import type { CapabilitySection, CapabilityView, ResumeCustomSectionDraft } from '@rs/common'
-import { fromCustomSectionDraft, toCustomSectionDraft } from '@rs/common'
+import {
+  fromCustomSectionDraft,
+  type CapabilitySection,
+  type CapabilityView,
+  type ResumeCustomSectionNode,
+} from '@rs/common'
 import { useResumeDraft } from '#layers/public-resume/app/composables/useResumeDraft'
 import { createDemoResumeDocument, importResumeDocument } from '#layers/public-resume/app/utils/resume-document'
 import { capabilitySample } from '#layers/public-resume/app/config/capability-sample'
@@ -8,7 +12,7 @@ import { useResumeContent } from '#layers/public-resume/app/composables/useResum
 import { useResumeDisplay } from '#layers/public-resume/app/composables/useResumeDisplay'
 import ResumeAdminLoginModal from '../ResumeAdminLoginModal.vue'
 import CapabilityEditor from '../capabilities/CapabilityEditor.vue'
-import CustomSectionEditor from '#layers/ui/app/components/resume/CustomSectionEditor.vue'
+import CustomSectionField from '#layers/ui/app/components/resume/CustomSectionField.vue'
 import ResumeDraftPreview from './ResumeDraftPreview.vue'
 import ResumeDraftArrangement from './ResumeDraftArrangement.vue'
 const props = defineProps<{ initialId?: string | null }>()
@@ -89,22 +93,10 @@ function open(id: string) {
 // 三者都直接改 `document`（草稿工作台是"改完自动保存"，没有单独的提交动作）。
 const customOpen = ref(false)
 const customId = ref<string | null>(null)
-const customDraft = ref<ResumeCustomSectionDraft | null>(null)
-
-/** 从草稿区改回文档：编辑器每次改动都写回，触发自动保存 */
-watch(
-  customDraft,
-  value => {
-    if (!value || !customId.value || !document.value) return
-    const index = document.value.content.sections.findIndex(item => item.id === customId.value)
-    if (index < 0) return
-    document.value.content.sections[index] = fromCustomSectionDraft(value, {
-      id: customId.value,
-      icon: document.value.content.sections[index]!.icon,
-    })
-  },
-  { deep: true },
+const customIndex = computed(
+  () => document.value?.content.sections.findIndex(item => item.type === 'custom' && item.id === customId.value) ?? -1,
 )
+const customSection = computed(() => document.value?.content.sections[customIndex.value])
 
 function addCustom() {
   if (!document.value) return
@@ -122,7 +114,6 @@ function openCustom(id: string) {
   const section = document.value?.content.sections.find(item => item.id === id)
   if (!section || section.type !== 'custom') return
   customId.value = id
-  customDraft.value = toCustomSectionDraft(section)
   customOpen.value = true
 }
 
@@ -277,10 +268,15 @@ function openId() {
     <!-- 自定义模块编辑器：标题 / 描述 / 展示方式 / 内容（改动即时写回文档并自动保存） -->
     <UModal
       v-model:open="customOpen"
-      :title="`编辑「${customDraft?.title || '自定义模块'}」`"
+      :title="`编辑「${customSection?.title || '自定义模块'}」`"
       description="改动会写回文档并自动保存"
       :ui="{ content: 'max-w-3xl' }"
-      ><template #body><CustomSectionEditor v-if="customDraft" v-model="customDraft" /></template
+      ><template #body>
+        <CustomSectionField
+          v-if="document && customSection?.type === 'custom'"
+          :key="customSection.id"
+          v-model="document.content.sections[customIndex] as ResumeCustomSectionNode"
+        /> </template
       ><template #footer
         ><span class="mr-auto text-xs">{{ labels[status] }}</span
         ><UButton label="完成" color="neutral" @click="customOpen = false" /></template

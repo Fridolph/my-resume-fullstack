@@ -13,7 +13,7 @@
  * 本文件不依赖任何 mock（演示数据仍留在 web 侧，由它自己拼接）。
  */
 
-import { resumeDocumentSchema, type ResumeDocument, type ResumeSection } from './document.js'
+import { resumeDocumentSchema, type ResumeDate, type ResumeDocument, type ResumeSection } from './document.js'
 import { type CapabilityData } from './capabilities.js'
 import type {
   ResumeContent,
@@ -302,8 +302,8 @@ export function toResumeDisplayConfig(document: ResumeDocument): ResumeDisplayCo
  * 自定义模块的**编辑态草稿**。
  *
  * 编辑界面用的形状，和契约刻意不同：
- * - `items` / `timeline[].time` 都是**纯字符串**（编辑时就是"一行一条"／一段文本），
- *   而契约里它们带 `id`、时间还要走 `resumeDateSchema` 的两种模式；
+ * - 文本列表和标签以纯文本逐行编辑，时间轴每行保留条目 ID；
+ * - 日期在编辑界面是一段文本，完整文档支持自定义文本和结构化日期；
  * - `description` 在编辑态一律是字符串（空串 = 没填），契约里是可选的。
  *
  * 两者靠下面的一对函数往返。放在 common 是因为 web 与 admin 的编辑界面都要用，
@@ -311,6 +311,10 @@ export function toResumeDisplayConfig(document: ResumeDocument): ResumeDisplayCo
  */
 /** 契约里 `custom` 分支的区块类型 */
 export type ResumeCustomSectionNode = Extract<ResumeSection, { type: 'custom' }>
+
+function toTimelineTimeText(time: ResumeDate): string {
+  return time.mode === 'custom' ? time.text : `${time.start} ~ ${time.end ?? '至今'}`
+}
 
 /**
  * 契约的 custom 区块 → 编辑态草稿。
@@ -329,8 +333,8 @@ export function toCustomSectionDraft(section: ResumeCustomSectionNode): ResumeCu
     timeline:
       data.view === 'timeline'
         ? data.items.map(item => ({
-            // 结构化日期在编辑界面里显示成一行文本；存回时统一走 custom 模式
-            time: item.time.mode === 'custom' ? item.time.text : `${item.time.start} ~ ${item.time.end ?? '至今'}`,
+            id: item.id,
+            time: toTimelineTimeText(item.time),
             title: item.title,
             description: item.description ?? '',
           }))
@@ -342,46 +346,63 @@ export function toCustomSectionDraft(section: ResumeCustomSectionNode): ResumeCu
 /**
  * 编辑态草稿 → 契约里的 `custom` 区块。
  *
- * - `base` 传入现有区块时**保留它的 id**（编辑语义）；新增时不传，这里生成新 id；
- * - 空文本会被丢掉（去掉空行 / 空标题的条目），避免存进一堆空壳；
- * - `timeline` 的文本时间存成 `resumeDateSchema` 的 **custom 模式**（编辑界面只让填文本，
- *   结构化日期是"教育 / 工作经历"那种场景才需要的表达）。
+ * 文本行按内容复用已有 ID，重复文本按出现顺序匹配。时间轴按条目 ID 保留
+ * 原有日期，只有编辑了日期文本才保存为 custom 模式。空行和未填写标题的
+ * 时间轴条目可以保留在编辑态，写入文档时过滤。
  */
 export function fromCustomSectionDraft(
   draft: ResumeCustomSectionDraft,
-  base?: { id: string; icon?: string },
-): ResumeSection {
-  const nextId = (): string => globalThis.crypto.randomUUID()
-
+  base?: { id: string; icon?: string; data?: ResumeCustomSectionNode['data'] },
+): ResumeCustomSectionNode {
   const shared = {
-    id: base?.id ?? nextId(),
+    id: base?.id ?? newId(),
     type: 'custom' as const,
     title: draft.title.trim() || '自定义模块',
     description: draft.description.trim() || undefined,
     icon: base?.icon,
   }
-  const texts = <Item extends { id: string }>(previous: Item[] = []) =>
-    draft.items.filter(text => text.trim()).map((text, index) => ({ id: previous[index]?.id ?? nextId(), text }))
+  const data = base?.data
 
   switch (draft.view) {
     case 'textList':
-    case 'tagCloud':
-      return { ...shared, data: { view: draft.view, items: texts() } }
-    case 'timeline':
+    case 'tagCloud': {
+      const idsByText = new Map<string, string[]>()
+      if (data?.view === 'textList' || data?.view === 'tagCloud') {
+        for (const { id, text } of data.items) {
+          const ids = idsByText.get(text) ?? []
+          ids.push(id)
+          idsByText.set(text, ids)
+        }
+      }
+      const items = draft.items
+        .filter(text => text.trim())
+        .map(text => ({ id: idsByText.get(text)?.shift() ?? newId(), text }))
+      return { ...shared, data: { view: draft.view, items } }
+    }
+    case 'timeline': {
+      const previousTimes = new Map(data?.view === 'timeline' ? data.items.map(item => [item.id, item.time]) : [])
       return {
         ...shared,
         data: {
           view: 'timeline',
           items: draft.timeline
             .filter(item => item.title.trim())
-            .map(item => ({
-              id: nextId(),
-              time: { mode: 'custom' as const, text: item.time.trim() },
-              title: item.title.trim(),
-              description: item.description.trim() || undefined,
-            })),
+            .map(item => {
+              const time = item.time.trim()
+              const previousTime = previousTimes.get(item.id)
+              return {
+                id: item.id,
+                time:
+                  previousTime && toTimelineTimeText(previousTime) === time
+                    ? previousTime
+                    : { mode: 'custom', text: time },
+                title: item.title.trim(),
+                description: item.description.trim() || undefined,
+              }
+            }),
         },
       }
+    }
     case 'richText':
       return { ...shared, data: { view: 'richText', content: draft.document ?? { type: 'doc', content: [] } } }
   }

@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { useQueryCache } from '@pinia/colada'
-import { createResumeSchema, normalizeApiError, resolveApiErrorMessage } from '@rs/common'
+import {
+  createResumeSchema,
+  fromCustomSectionDraft,
+  normalizeApiError,
+  resolveApiErrorMessage,
+  type ResumeCustomSectionNode,
+} from '@rs/common'
+import CustomSectionField from '#layers/ui/app/components/resume/CustomSectionField.vue'
 import { queryKeys } from '~/lib/query-keys'
 import { createResumeApi } from '../../apis/resume'
 import { resumeCreateSections } from '../../config/resume-create-schemas'
@@ -28,9 +35,21 @@ const api = createResumeApi()
 const queryCache = useQueryCache()
 
 const form = reactive(createEmptyCreateForm())
+const customSections = ref<ResumeCustomSectionNode[]>([])
 const pending = ref(false)
 const errorMessage = ref('')
 const uploadedSoon = ref(false)
+
+function addCustomSection() {
+  customSections.value.push(
+    fromCustomSectionDraft({ title: '新模块', description: '', view: 'richText', items: [], timeline: [] }),
+  )
+}
+
+function removeCustomSection(section: ResumeCustomSectionNode) {
+  if (!window.confirm(`删除「${section.title}」？该模块的内容会一并移除。`)) return
+  customSections.value = customSections.value.filter(item => item.id !== section.id)
+}
 
 /** 已填内容的区块数：给用户一个"填了多少"的正反馈，同时不暗示"必须填满" */
 const filledSections = computed(() => {
@@ -68,7 +87,9 @@ function notifyUploadSoon() {
 async function handleSubmit() {
   errorMessage.value = ''
 
-  const parsed = createResumeSchema.safeParse(toCreateResumeDto(form))
+  const input = toCreateResumeDto(form)
+  input.document.content.sections.push(...customSections.value)
+  const parsed = createResumeSchema.safeParse(JSON.parse(JSON.stringify(input)))
   if (!parsed.success) {
     errorMessage.value = describeContractIssues(parsed.error.issues)
     return
@@ -109,7 +130,7 @@ async function handleSubmit() {
     <div
       class="sticky top-0 z-10 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-3 border-b border-default bg-default/90 px-2 py-2 backdrop-blur lg:-mx-4 lg:px-4 3xl:-mx-6 3xl:px-6"
     >
-      <p class="text-xs text-muted">已填 {{ filledSections }} / 7 个区块</p>
+      <p class="text-xs text-muted">已填 {{ filledSections }} / 7 个预设模块</p>
       <div class="flex items-center gap-2">
         <UButton to="/resume" color="neutral" variant="ghost" label="取消" />
         <UButton :loading="pending" icon="i-lucide-check" label="创建简历" @click="handleSubmit" />
@@ -160,6 +181,24 @@ async function handleSubmit() {
 
       <MySchemaForm :root="form" :segments="section.segments" />
     </UCard>
+
+    <UCard v-for="(section, index) in customSections" :key="section.id" :ui="{ body: 'p-5 sm:p-5' }">
+      <template #header>
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-highlighted">{{ section.title }}</h3>
+          <UButton
+            color="error"
+            variant="ghost"
+            icon="i-lucide-trash-2"
+            :aria-label="`删除「${section.title}」`"
+            @click="removeCustomSection(section)"
+          />
+        </div>
+      </template>
+      <CustomSectionField :model-value="section" @update:model-value="customSections[index] = $event" />
+    </UCard>
+
+    <UButton color="neutral" variant="outline" icon="i-lucide-plus" label="添加自定义模块" @click="addCustomSection" />
 
     <UAlert
       v-if="errorMessage"

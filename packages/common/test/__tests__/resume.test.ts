@@ -9,6 +9,9 @@ import {
   resumeIdSchema,
   toResumeContent,
   toResumeContentBySection,
+  fromCustomSectionDraft,
+  toCustomSectionDraft,
+  type ResumeCustomSectionNode,
 } from '../../src/index.js'
 import { resumeFixture } from '../fixtures/resume.js'
 
@@ -93,6 +96,63 @@ test('同类型模块按实例 id 独立映射内容与标题', () => {
   const contentBySection = toResumeContentBySection(document)
   assert.equal(contentBySection.get('projects-company')?.projects[0].name, '客户平台')
   assert.equal(contentBySection.get('projects-open-source')?.projects[0].name, 'Agent 工具链')
+})
+
+test.each(['textList', 'tagCloud'] as const)('自定义模块 %s 删掉首行时保留其余条目的 ID', view => {
+  const original: ResumeCustomSectionNode = {
+    id: 'custom-text',
+    type: 'custom',
+    title: '开源贡献',
+    data: {
+      view,
+      items: [
+        { id: 'first', text: '第一项' },
+        { id: 'second', text: '第二项' },
+      ],
+    },
+  }
+  const draft = toCustomSectionDraft(original)
+  draft.title = '开源与社区'
+  draft.items = ['', '第二项', '新条目']
+  const edited = fromCustomSectionDraft(draft, original)
+  assert.equal(edited.id, original.id)
+  assert.equal(edited.title, '开源与社区')
+  assert.ok(edited.data.view === view)
+  assert.equal(edited.data.items[0]?.id, 'second')
+  assert.equal(edited.data.items[0]?.text, '第二项')
+  assert.ok(edited.data.items[1]?.id)
+  assert.notEqual(edited.data.items[1]?.id, 'first')
+  assert.notEqual(edited.data.items[1]?.id, 'second')
+  assert.deepEqual(fromCustomSectionDraft(draft, edited), edited)
+})
+
+test('自定义时间轴按条目 ID 保留结构化日期，修改时间后保存为文本', () => {
+  const previousDate = { mode: 'structured' as const, start: '2025-01-01T00:00:00.000Z', end: null, isCurrent: true }
+  const original: ResumeCustomSectionNode = {
+    id: 'timeline-section',
+    type: 'custom',
+    title: '经历',
+    data: {
+      view: 'timeline',
+      items: [
+        { id: 'removed', time: { mode: 'custom', text: '2024' }, title: '开始开发' },
+        { id: 'remaining', time: previousDate, title: '发布项目' },
+      ],
+    },
+  }
+  const draft = toCustomSectionDraft(original)
+  draft.timeline.shift()
+  draft.timeline[0]!.title = '持续维护'
+  draft.timeline.push({ id: 'unfinished', time: '2026', title: '', description: '' })
+  const edited = fromCustomSectionDraft(draft, original)
+  assert.ok(edited.data.view === 'timeline')
+  assert.deepEqual(edited.data.items, [
+    { id: 'remaining', time: previousDate, title: '持续维护', description: undefined },
+  ])
+  draft.timeline[0]!.time = '维护中'
+  const changedTime = fromCustomSectionDraft(draft, edited)
+  assert.ok(changedTime.data.view === 'timeline')
+  assert.deepEqual(changedTime.data.items[0]?.time, { mode: 'custom', text: '维护中' })
 })
 
 for (const [name, change] of [

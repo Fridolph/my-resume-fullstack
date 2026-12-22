@@ -240,8 +240,8 @@ export interface ResumeCustomSectionDraft {
   view: ResumeCustomView
   /** textList / tagCloud：一行一条 */
   items: string[]
-  /** timeline：一项一行；`time` 是用户输入的文本 */
-  timeline: { time: string; title: string; description: string }[]
+  /** timeline：每项保留稳定的 id；`time` 是用户输入的文本 */
+  timeline: { id: string; time: string; title: string; description: string }[]
   /** richText：TipTap JSON（`view` 为 richText 时使用） */
   document?: { type: 'doc'; content: Record<string, unknown>[] }
 }
