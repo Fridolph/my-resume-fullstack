@@ -55,6 +55,16 @@ export function useAuthState() {
     setPermissionKeys(identity.permissionKeys)
   }
 
+  /**
+   * 同步已读取或保存的本人资料，侧栏随当前昵称和邮箱更新。
+   * 只接受当前会话对应的资料，避免切换账号后应用上一个账号的响应。
+   */
+  function syncProfileIdentity(profile: { id: string; nickname: string | null; email: string | null }) {
+    const current = session.value
+    if (!current || current.userId !== profile.id) return
+    session.value = { ...current, nickname: profile.nickname, email: profile.email }
+  }
+
   /** 清空会话：令牌、身份、权限键一起清，避免残留权限让页面以为还能操作 */
   function signOut() {
     generation.value++
@@ -111,5 +121,17 @@ export function useAuthState() {
     }
   }
 
-  return { token, session, user, isAuthed, isEditor, restoring, restoreError, signIn, signOut, hydrate }
+  return {
+    token,
+    session,
+    user,
+    isAuthed,
+    isEditor,
+    restoring,
+    restoreError,
+    signIn,
+    signOut,
+    hydrate,
+    syncProfileIdentity,
+  }
 }

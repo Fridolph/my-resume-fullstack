@@ -21,6 +21,7 @@ definePageMeta({ middleware: ['auth'], title: '个人资料' })
 
 const api = createUserApi()
 const toast = useToast()
+const { syncProfileIdentity } = useAuthState()
 
 const {
   data: profile,
@@ -28,6 +29,8 @@ const {
   status: profileStatus,
   refresh,
 } = await useAsyncData('admin:user:me', () => api.getMe())
+
+if (profile.value) syncProfileIdentity(profile.value)
 
 /**
  * 仅在读取或普通保存成功时填充工作副本。
@@ -60,6 +63,7 @@ async function reloadProfile(): Promise<void> {
   await refresh()
   if (!readError.value && profile.value) {
     Object.assign(form, toProfileForm(profile.value))
+    syncProfileIdentity(profile.value)
   }
 }
 
@@ -122,8 +126,10 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     // PATCH 已返回完整安全投影；不再把随后一次 GET 失败误报成“保存失败”。
-    profile.value = await api.updateMe(input)
-    Object.assign(form, toProfileForm(profile.value))
+    const updated = await api.updateMe(input)
+    profile.value = updated
+    Object.assign(form, toProfileForm(updated))
+    syncProfileIdentity(updated)
     toast.add({ title: '资料已保存', color: 'success' })
   } catch (problem) {
     mapServerError(problem)
@@ -148,6 +154,7 @@ async function persistAvatar(): Promise<void> {
   try {
     const updated = await api.updateMe({ avatar: pendingAvatarUrl.value })
     profile.value = { ...profile.value, avatar: updated.avatar, updatedAt: updated.updatedAt }
+    syncProfileIdentity(updated)
     pendingAvatarUrl.value = null
     avatarSaveError.value = ''
     toast.add({ title: '头像已更新', color: 'success' })

@@ -15,7 +15,7 @@
 | 盘点项 / 场景 | Issue | 交付及进入实现的条件 |
 | --- | --- | --- |
 | R01 / F01 查询他人账号 | [#62 用户管理查询授权](https://github.com/Fridolph/my-resume-fullstack/issues/62) | 已按 Owner 确认完成 admin 列表脱敏/详情完整及角色权限矩阵；隔离 HTTP 通过，已合入 dev（2026-12-04） |
-| R07 / F06 本人资料 | [#63 资料契约与失败恢复](https://github.com/Fridolph/my-resume-fullstack/issues/63) | 差量保存已自测；当前补头像操作保留输入、关联重试与读取失败恢复，见 [DAO-056](../../dao/tasks/DAO-056-头像保存与资料失败恢复.md)；真实写入仍需验证 |
+| R07 / F06 本人资料 | [#63 资料契约与失败恢复](https://github.com/Fridolph/my-resume-fullstack/issues/63) | 差量保存与失败恢复已合入 dev。已补真实写入、静态头像和侧栏身份同步的桌面/移动验证，见 [DAO-056](../../dao/tasks/DAO-056-头像保存与资料失败恢复.md) |
 | R08 / F03 字段显示 | [#64 六项展示开关](https://github.com/Fridolph/my-resume-fullstack/issues/64) | Owner 已实看通过，隔离库保存回读、跨连接冲突及 PDF 内容过滤已验；公开 API 保留原数据。见 [DAO-057](../../dao/tasks/DAO-057-六项展示开关设计与闭环.md) |
 | R02 / F04 默认唯一 | [#65 默认简历并发](https://github.com/Fridolph/my-resume-fullstack/issues/65) | `done`：工作区锁与 ReadCommitted、临时真库交错/审计回滚及 HTTP 已验证，2026-12-04 合入 dev；见 [DAO-058](../../dao/tasks/DAO-058-默认简历并发唯一性.md)，不改表或修复日常数据 |
 | R03 / F04 首页归属 | [#66 首页作者选择](https://github.com/Fridolph/my-resume-fullstack/issues/66) | 方案已确认并实现：`RESUME_SITE_OWNER_ID` 按稳定 userId 绑定个人站作者，未绑定/不可用/多默认时 404，不回退他人；真实配置后的 HTTP 与人工验收待补 |
