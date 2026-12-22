@@ -367,14 +367,17 @@ const contentBySection = computed(() => {
   return props.document ? toResumeContentBySection(props.document) : new Map()
 })
 
-/** 页头品牌名：取文档里的品牌配置，回退到作者姓名，再回退到一个通用词 */
-const brandName = computed(
-  () =>
-    props.document?.display.brand.title ||
-    props.document?.display.brand.logoText ||
-    props.document?.content.sections.find(section => section.type === 'profile')?.data.name ||
-    '简历',
-)
+const brand = computed(() => {
+  const configured = props.document?.display.brand
+  const title = configured?.title?.trim() || content.value?.profile.name?.trim() || '简历'
+
+  return {
+    title,
+    description: configured?.description?.trim() || (props.document ? '求职简历' : ''),
+    logoText: configured?.logoText?.trim() || Array.from(title)[0],
+    logoUrl: configured?.logoUrl,
+  }
+})
 
 useHead({
   bodyAttrs: {
@@ -391,7 +394,7 @@ useHead({
   <div class="min-h-screen" :style="variables">
     <!-- 页头常驻（访客也要有登录入口与品牌），空态与故障态同样保留 —— 否则整页没有任何出口 -->
     <ResumePublicHeader
-      :brand="brandName"
+      :brand="brand"
       :edit-mode="editMode"
       :save-label="
         serverSaveState === 'pending'

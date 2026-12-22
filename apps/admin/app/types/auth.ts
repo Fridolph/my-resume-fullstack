@@ -16,6 +16,7 @@ export interface BackendIdentity {
   userId: string
   email: string | null
   nickname: string | null
+  avatar?: string | null
   /** 当前数据库认可的角色键，如 `admin` / `super_admin` */
   roleKeys: string[]
   /** 当前数据库认可的权限键，命名 `域.资源:动作` */
@@ -32,4 +33,5 @@ export interface SessionUser {
   name: string
   email: string
   initials: string
+  avatar?: string
 }

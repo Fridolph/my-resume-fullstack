@@ -23,10 +23,31 @@ const props = withDefaults(
 
 const emit = defineEmits<{ reset: []; 'update:editMode': [value: boolean] }>()
 
-const { user, isAuthed, signOut } = useAuthState()
+const { token, user, isAuthed, signOut } = useAuthState()
 const { canEditSections, canResetConfig } = usePermission()
 
 const loginOpen = ref(false)
+const avatar = shallowRef<string | undefined>()
+const { $api } = useNuxtApp()
+
+watch(
+  [user, token],
+  async ([account, accessToken], _, onCleanup) => {
+    avatar.value = undefined
+    if (import.meta.server || !account || !accessToken) return
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    const profile = await $api<{ id: string; avatar: string | null }>('/user/me', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      silent: true,
+      retry: 0,
+    }).catch(() => null)
+    if (current && profile?.id === account.id) avatar.value = profile.avatar ?? undefined
+  },
+  { immediate: true },
+)
 
 /** 显示名：优先「姓 + 名」，退回邮箱 */
 const displayName = computed(() => {
@@ -89,14 +110,8 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
   />
 
   <UDropdownMenu v-else :items="menuItems" :content="{ align: 'end' }">
-    <UButton size="xs" color="neutral" variant="outline" :aria-label="`账户菜单：${displayName}`">
-      <span
-        class="grid size-4 place-items-center rounded-full text-[0.625rem] font-semibold text-white"
-        :style="{ background: 'var(--resume-primary)' }"
-      >
-        {{ initial }}
-      </span>
-      <span class="max-w-24 truncate">{{ displayName }}</span>
+    <UButton size="xs" color="neutral" variant="ghost" class="p-0" :aria-label="`账户菜单：${displayName}`">
+      <UAvatar :src="avatar" :text="initial" :alt="displayName" class="size-8 shrink-0 border-0 ring-0" />
     </UButton>
   </UDropdownMenu>
 

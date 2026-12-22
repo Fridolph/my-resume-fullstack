@@ -10,6 +10,7 @@ function toSessionUser(identity: BackendIdentity): SessionUser {
     name,
     email: identity.email ?? '',
     initials: name.slice(0, 2).toUpperCase(),
+    avatar: identity.avatar ?? undefined,
   }
 }
 
@@ -56,13 +57,18 @@ export function useAuthState() {
   }
 
   /**
-   * 同步已读取或保存的本人资料，侧栏随当前昵称和邮箱更新。
+   * 同步已读取或保存的本人资料，侧栏随当前昵称、邮箱和头像更新。
    * 只接受当前会话对应的资料，避免切换账号后应用上一个账号的响应。
    */
-  function syncProfileIdentity(profile: { id: string; nickname: string | null; email: string | null }) {
+  function syncProfileIdentity(profile: {
+    id: string
+    nickname: string | null
+    email: string | null
+    avatar: string | null
+  }) {
     const current = session.value
     if (!current || current.userId !== profile.id) return
-    session.value = { ...current, nickname: profile.nickname, email: profile.email }
+    session.value = { ...current, nickname: profile.nickname, email: profile.email, avatar: profile.avatar }
   }
 
   /** 清空会话：令牌、身份、权限键一起清，避免残留权限让页面以为还能操作 */

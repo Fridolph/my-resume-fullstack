@@ -108,10 +108,7 @@ const sections = [
             <code class="rounded bg-elevated px-1.5 py-0.5 text-xs">Adding different instances of a keyed plugin</code
             >， 需在 <code class="rounded bg-elevated px-1.5 py-0.5 text-xs">optimizeDeps.include</code> 里固定。
           </li>
-          <li>
-            <strong class="text-highlighted">样式配置留在浏览器本地</strong>：版式与主题不入库（新访客用默认配置），
-            只有内容与展示元信息走服务端。
-          </li>
+          <li><strong class="text-highlighted">展示配置</strong>随简历保存，公开页读取作者保存的版式和主题。</li>
         </ul>
       </section>
 
@@ -127,14 +124,10 @@ const sections = [
             <code class="rounded bg-elevated px-1.5 py-0.5 text-xs">CHANGELOG.md</code> 与本页数据（Issue #50）。
           </li>
           <li>
-            <strong class="text-highlighted">通用上传端点</strong>：文件上传接口与本地落盘策略（DAO-036）； admin 侧的 4
-            个上传组件目前**没有调用点**，接口也尚未实现。
-          </li>
-          <li>
             <strong class="text-highlighted">AI 助手</strong>：<code class="rounded bg-elevated px-1.5 py-0.5 text-xs"
               >/ai-talk</code
             >
-            目前只有入口与骨架，能力**尚未实装**。
+            暂未开放，公开页入口已禁用。
           </li>
           <li><strong class="text-highlighted">简历编辑体验</strong>：工作台与 admin 编辑页统一为同一套两栏交互。</li>
         </ul>

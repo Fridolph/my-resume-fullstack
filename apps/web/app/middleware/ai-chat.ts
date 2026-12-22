@@ -13,6 +13,6 @@ export default defineNuxtRouteMiddleware(() => {
   const { hasPermission } = usePermission()
 
   if (!hasPermission(PERMISSIONS.aiChatView)) {
-    return navigateTo('/resume')
+    return navigateTo('/')
   }
 })

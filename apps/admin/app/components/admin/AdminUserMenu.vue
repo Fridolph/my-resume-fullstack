@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import { createUserApi } from '#layers/settings/app/apis/user'
 
 /**
  * 侧栏底部的用户区。
@@ -14,7 +15,22 @@ interface UserMenuProps {
 
 const props = withDefaults(defineProps<UserMenuProps>(), { collapsed: false })
 
-const { user, isAuthed, signOut } = useAuthState()
+const { session, user, isAuthed, signOut, syncProfileIdentity } = useAuthState()
+const { getMe } = createUserApi()
+
+watch(
+  () => session.value?.userId,
+  async (userId, _, onCleanup) => {
+    if (import.meta.server || !userId || session.value?.avatar !== undefined) return
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    const profile = await getMe().catch(() => null)
+    if (current && profile && session.value?.avatar === undefined) syncProfileIdentity(profile)
+  },
+  { immediate: true },
+)
 
 const displayName = computed(() => user.value?.name ?? '未登录')
 const displayEmail = computed(() => user.value?.email || (isAuthed.value ? '' : '点击登录'))
@@ -53,7 +69,11 @@ const items = computed<DropdownMenuItem[][]>(() => [
     :ui="{ content: 'min-w-60' }"
   >
     <UButton
-      :avatar="user ? { text: user.initials, alt: user.name } : { icon: 'i-lucide-user-round', alt: '未登录' }"
+      :avatar="
+        user
+          ? { src: user.avatar, text: user.initials, alt: user.name }
+          : { icon: 'i-lucide-user-round', alt: '未登录' }
+      "
       color="neutral"
       variant="ghost"
       block
@@ -61,7 +81,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
       :trailing-icon="props.collapsed ? undefined : 'i-lucide-chevrons-up-down'"
       :ui="{
         base: 'justify-start px-2 py-1.5 data-[state=open]:bg-elevated',
-        leadingAvatar: 'size-8',
+        leadingAvatar: 'size-8 shrink-0 border-0 ring-0',
         trailingIcon: 'text-dimmed',
       }"
     >
@@ -73,7 +93,13 @@ const items = computed<DropdownMenuItem[][]>(() => [
 
     <template #user-label>
       <div class="flex items-center gap-2 py-0.5">
-        <UAvatar :text="user?.initials" icon="i-lucide-user-round" :alt="displayName" size="sm" />
+        <UAvatar
+          :src="user?.avatar"
+          :text="user?.initials"
+          icon="i-lucide-user-round"
+          :alt="displayName"
+          class="size-8 shrink-0 border-0 ring-0"
+        />
         <div class="flex min-w-0 flex-col">
           <span class="truncate text-sm font-semibold text-highlighted">{{ displayName }}</span>
           <span v-if="displayEmail" class="truncate text-xs text-muted">{{ displayEmail }}</span>

@@ -2,6 +2,7 @@
 import { normalizeApiError } from '@rs/common'
 import { uploadFiles } from '~/apis/files'
 import { createUserApi, type MyProfile, type ProfileUpdateInput } from '#layers/settings/app/apis/user'
+import ProfileResumeBrand from '../../components/ProfileResumeBrand.vue'
 
 /**
  * 个人资料。
@@ -22,6 +23,7 @@ definePageMeta({ middleware: ['auth'], title: '个人资料' })
 const api = createUserApi()
 const toast = useToast()
 const { syncProfileIdentity } = useAuthState()
+const { hasPermission } = usePermission()
 
 const {
   data: profile,
@@ -309,5 +311,7 @@ const displayName = computed(
         </div>
       </UForm>
     </UCard>
+
+    <ProfileResumeBrand v-if="profile && hasPermission('Resume.Display:edit')" />
   </div>
 </template>

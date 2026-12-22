@@ -10,29 +10,26 @@ import ResumeAccountMenu from './ResumeAccountMenu.vue'
  * Owner 明确要求保留三样：
  * - **品牌 + 简历名**：告诉访客这是谁的简历（用文档里的品牌信息，不是通用标题）；
  * - **展示设置入口**：有 `Resume.Display:view` 权限的人（作者 / 管理员）可以打开展示配置；
- * - **AI 对话入口**：有 `AiTalk.Chat:view` 权限的人可以进 `/ai-talk`；
+ * - **AI 对话入口**：有使用权限时显示禁用按钮，等待功能开放；
  * - **身份区**（`ResumeAccountMenu`）：未登录 = 登录入口；已登录 = 用户名菜单（含"我的简历"）。
  *
  * ⚠️ 权限决定入口**是否有**，而不是渲染成灰的 —— 与 `docs/dev/02_身份与权限_设计.md` §4 一致。
  * 所以访客（无权限）看到的是干净的公开页：只有品牌 + 登录。
  */
-const props = withDefaults(
+withDefaults(
   defineProps<{
-    brand?: string
+    brand: { title: string; description: string; logoText?: string; logoUrl?: string }
     /** 编辑模式开关（只有能编辑的人才会看到这个菜单项） */
     editMode?: boolean
     /** 保存状态文案（就地编辑时显示"保存中… / 已保存"） */
     saveLabel?: string
   }>(),
-  { brand: '简历', editMode: false, saveLabel: '' },
+  { editMode: false, saveLabel: '' },
 )
 
 const emit = defineEmits<{ display: []; 'update:editMode': [value: boolean]; reset: [] }>()
 
 const { canViewDisplay, canUseAiChat } = usePermission()
-
-/** 品牌名过长时的首字标记（与简历 hero 的头像回退同一套思路） */
-const initial = computed(() => props.brand.trim().slice(0, 1).toUpperCase() || '简')
 </script>
 
 <template>
@@ -42,15 +39,19 @@ const initial = computed(() => props.brand.trim().slice(0, 1).toUpperCase() || '
     <div class="content-max flex items-center gap-3 px-4 py-3 sm:px-6">
       <!-- 品牌：配色跟随简历主题（变量由 `ResumePublicShell` 注入到 body） -->
       <span
-        class="grid size-8 shrink-0 place-items-center rounded-lg text-sm font-semibold text-white"
+        class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-semibold text-white"
         :style="{ background: 'linear-gradient(135deg, var(--resume-gradient-from), var(--resume-gradient-to))' }"
         aria-hidden="true"
       >
-        {{ initial }}
+        <img v-if="brand.logoUrl" :src="brand.logoUrl" alt="" class="size-full object-cover" />
+        <span v-else class="w-full truncate text-center">{{ brand.logoText }}</span>
       </span>
-      <h1 class="truncate text-sm font-semibold text-highlighted">{{ brand }}</h1>
+      <div class="min-w-0">
+        <h1 class="truncate text-sm font-semibold text-highlighted">{{ brand.title }}</h1>
+        <p v-if="brand.description" class="truncate text-xs text-muted">{{ brand.description }}</p>
+      </div>
 
-      <div class="ml-auto flex items-center gap-2">
+      <div class="ml-auto flex shrink-0 items-center gap-2">
         <!-- 展示设置：只有看得到展示配置的人才出现（访客不渲染） -->
         <UButton
           v-if="canViewDisplay"
@@ -58,19 +59,20 @@ const initial = computed(() => props.brand.trim().slice(0, 1).toUpperCase() || '
           size="xs"
           color="neutral"
           variant="outline"
-          aria-label="展示设置"
+          label="展示设置"
           @click="emit('display')"
         />
 
         <!-- AI 对话：有权限才出现；功能未上线前先给可见入口 -->
         <UButton
           v-if="canUseAiChat"
-          to="/ai-talk"
+          disabled
           icon="i-lucide-sparkles"
           size="xs"
           color="neutral"
           variant="outline"
           aria-label="AI 对话"
+          title="AI 对话暂未开放"
         />
 
         <!-- 身份区：未登录是登录入口，已登录是用户名菜单（内含"我的简历"） -->

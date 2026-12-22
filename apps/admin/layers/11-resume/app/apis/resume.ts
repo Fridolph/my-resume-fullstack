@@ -22,6 +22,7 @@ export function createResumeApi() {
   const { $api } = useNuxtApp()
 
   return {
+    getDefault: () => $api<ResumeDraftResponse>('/resume/default', { silent: true, retry: 0 }),
     saveDisplay: (id: number, display: ResumeDocument['display']) =>
       $api<{ display: ResumeDocument['display'] }>(`/resume/${id}/display`, {
         method: 'PATCH',

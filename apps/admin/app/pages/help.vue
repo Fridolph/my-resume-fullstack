@@ -111,8 +111,7 @@ const sections = [
           <ULink to="/resume" class="rounded-xl border border-default p-4 transition-colors hover:bg-elevated">
             <p class="text-sm font-medium text-highlighted">草稿与版本</p>
             <p class="mt-1 text-xs leading-5 text-muted">
-              自动保存（防抖）与 <code class="rounded bg-elevated px-1 py-0.5 text-[11px]">revision</code>
-              条件更新：并发写入返回 409 而不是静默覆盖。
+              Web 编辑后自动保存，Admin 编辑后点击「保存」。草稿版本冲突时会提示重新读取。
             </p>
           </ULink>
           <div class="rounded-xl border border-default p-4">
@@ -126,15 +125,14 @@ const sections = [
             <p class="text-sm font-medium text-highlighted">编排与展示</p>
             <p class="mt-1 text-xs leading-5 text-muted">
               单栏 / 双栏 / 三栏，三档风格（minimal / standard / pro），主题与背景。
-              样式配置只存浏览器本地，新访客用默认配置。
+              有权限的作者保存后，展示配置会应用于公开简历。
             </p>
           </div>
           <div class="rounded-xl border border-default p-4">
             <p class="text-sm font-medium text-highlighted">公开站</p>
             <p class="mt-1 text-xs leading-5 text-muted">
-              <code class="rounded bg-elevated px-1 py-0.5 text-[11px]">/</code> 看默认简历、
-              <code class="rounded bg-elevated px-1 py-0.5 text-[11px]">/resume/:id</code> 看指定简历，
-              访客无需登录（SSR 直出）。作者可在页头切「编辑模式」就地拖拽与编辑。
+              首页展示绑定作者已发布的默认简历。指定简历发布后，访客可直接访问。
+              有编辑权限的作者可在页头开启「编辑模式」。
             </p>
           </div>
           <div class="rounded-xl border border-default p-4">
@@ -154,14 +152,10 @@ const sections = [
           color="warning"
           variant="subtle"
           icon="i-lucide-triangle-alert"
-          title="尚未实装"
-          description="用户端已有 /ai-talk 入口与页面骨架，但对话能力本身还未接入。这里如实标注，避免把“计划中”读成“已完成”。"
+          title="AI 对话暂未开放"
+          description="公开页的 AI 对话按钮目前不可用。"
         />
-        <p class="mt-3 text-sm leading-6 text-muted">
-          规划中的方向是"用 AI 辅助填写简历"——例如从上传的文件里抽取经历并填进对应模块。
-          相关前置（通用上传端点）目前也未实现（见
-          <ULink to="/release-notes" class="text-primary hover:underline">release notes</ULink> 的路线图）。
-        </p>
+        <p class="mt-3 text-sm leading-6 text-muted">文件上传已用于更换头像。AI 解析简历和自动填写仍在规划中。</p>
       </section>
 
       <section id="resources" class="scroll-mt-24">
