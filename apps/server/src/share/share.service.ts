@@ -58,42 +58,46 @@ export class ShareService {
     private readonly events: PostgresShareEventSink,
   ) {}
 
-  /** 建链。要求简历**属于本人且已发布** —— 未发布时建出来的链接也读不到，不如直接拒 */
+  /**
+   * 已发布的本人简历才能创建链接。与取消发布使用同一工作区事务锁，
+   * 防止建链在取消发布的批量撤销之后写入，导致重新发布时出现旧链接。
+   */
   async create(resumeId: number, input: ShareCreateDto, user: AuthUser): Promise<ShareLinkSummary> {
-    const resume = await this.prisma.resume.findFirst({
-      where: { id: resumeId, workspaceUserId: user.userId, workspace: { user: { deletedAt: null } } },
-      select: { id: true, publishedAt: true },
-    })
-    if (!resume) {
-      throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
-    }
-    if (!resume.publishedAt) {
-      throw new BadRequestException('请先发布该简历，再创建分享链接', {
-        errorCode: API_ERROR_CODES.RESUME_NOT_PUBLISHED,
-      })
-    }
-
-    const expiry = resolveShareExpiry(input.expiresIn, input.customDays)
-    if (!expiry) {
-      throw new BadRequestException(`有效期必须在 1 ~ ${SHARE_MAX_DAYS} 天之间`)
-    }
-
-    const link = await this.prisma.shareLink.create({
-      data: {
-        token: createShareToken(),
-        resumeId,
-        createdBy: user.userId,
-        expiresAt: expiry.expiresAt,
-        // AI 配额挂在**链接**上（Owner 2026-10-22）：`shareId` 是 AI 能力的唯一读取标识，
-        // 按简历或用户计数会把多条链接的用量混在一起
-        aiQuota: input.aiQuota ?? null,
-        allowPdf: input.allowPdf ?? true,
-        label: input.label ?? null,
-        note: input.note ?? null,
+    return this.prisma.$transaction(
+      async transaction => {
+        await this.resumeService.lockWorkspace(transaction, user)
+        const resume = await transaction.resume.findFirst({
+          where: { id: resumeId, workspaceUserId: user.userId, workspace: { user: { deletedAt: null } } },
+          select: { id: true, publishedAt: true },
+        })
+        if (!resume) {
+          throw new NotFoundException('简历不存在或不可访问', { errorCode: API_ERROR_CODES.RESUME_NOT_FOUND })
+        }
+        if (!resume.publishedAt) {
+          throw new BadRequestException('请先发布该简历，再创建分享链接', {
+            errorCode: API_ERROR_CODES.RESUME_NOT_PUBLISHED,
+          })
+        }
+        const expiry = resolveShareExpiry(input.expiresIn, input.customDays)
+        if (!expiry) {
+          throw new BadRequestException(`有效期必须在 1 ~ ${SHARE_MAX_DAYS} 天之间`)
+        }
+        const link = await transaction.shareLink.create({
+          data: {
+            token: createShareToken(),
+            resumeId,
+            createdBy: user.userId,
+            expiresAt: expiry.expiresAt,
+            aiQuota: input.aiQuota ?? null,
+            allowPdf: input.allowPdf ?? true,
+            label: input.label ?? null,
+            note: input.note ?? null,
+          },
+        })
+        return toSummary(link)
       },
-    })
-
-    return toSummary(link)
+      { isolationLevel: 'ReadCommitted' },
+    )
   }
 
   /**

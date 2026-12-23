@@ -26,6 +26,7 @@ const {
   indexable,
   document,
   resumeId: publishedResumeId,
+  revision,
   status,
   emptyReason,
   isError,
@@ -60,6 +61,7 @@ useSeoMeta({
   <ResumePublicShell
     :document="document"
     :resume-id="publishedResumeId"
+    :revision="revision"
     :empty-reason="emptyReason"
     :is-error="isError"
     :loading="status === 'pending'"

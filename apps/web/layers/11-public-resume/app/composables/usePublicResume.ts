@@ -84,7 +84,8 @@ export function usePublicResume(source: MaybeRefOrGetter<'default' | number | nu
         throw problem
       }
     },
-    { watch: [key] },
+    // 公开页原位编辑需要追踪模块中的嵌套字段，不能使用 Nuxt 默认浅层数据。
+    { watch: [key], deep: true },
   )
   const { data, status, refresh } = resume
 
@@ -100,11 +101,12 @@ export function usePublicResume(source: MaybeRefOrGetter<'default' | number | nu
 
   /** 这份简历的 id（就地编辑保存时要用）。在内部收窄联合，调用方不必判断 `kind`。 */
   const resumeId = computed(() => (data.value?.kind === 'ok' ? data.value.data.resume.id : null))
+  const revision = computed(() => (data.value?.kind === 'ok' ? data.value.data.revision : null))
 
   /** 同次公开响应的策略，旧服务端缺字段、空态和故障一律不收录。 */
   const indexable = computed(
     () => status.value === 'success' && data.value?.kind === 'ok' && data.value.data.resume.indexable === true,
   )
 
-  return { indexable, data, document, resumeId, status, emptyReason, isError, refresh, resume }
+  return { indexable, data, document, resumeId, revision, status, emptyReason, isError, refresh, resume }
 }

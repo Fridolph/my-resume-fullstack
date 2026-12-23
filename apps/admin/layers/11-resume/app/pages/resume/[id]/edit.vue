@@ -314,7 +314,7 @@ async function save() {
       class="sticky top-0 z-10 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-3 border-b border-default bg-default/90 px-2 py-2 backdrop-blur lg:-mx-4 lg:px-4 3xl:-mx-6 3xl:px-6"
     >
       <p class="max-w-2xl text-xs leading-5 text-muted">
-        内容保存后会更新公开站；字段显示在下方单独保存，网页和 PDF 共用作者的显示规则。
+        已发布简历保存后，公开页与有效分享链接在下次访问时显示最新内容。字段显示在下方单独保存。
       </p>
       <div class="flex items-center gap-2">
         <UButton to="/resume" color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="返回" />

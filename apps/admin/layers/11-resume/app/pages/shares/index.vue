@@ -179,7 +179,9 @@ const columns = [
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-lg font-semibold text-highlighted">发布管理</h1>
-        <p class="mt-1 text-sm text-muted">分享链接按**物化撤销**管理：撤销后永久失效，重新分享需要新建链接。</p>
+        <p class="mt-1 text-sm text-muted">
+          分享链接读取最新保存的简历。撤销后永久失效，已发布的独立公开地址仍可访问。
+        </p>
       </div>
       <div class="flex items-center gap-2">
         <USelect v-model="status" :items="STATUS_OPTIONS" value-key="value" label-key="label" class="w-32" />

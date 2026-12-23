@@ -19,7 +19,8 @@ import { applyEmptyStatus } from '#layers/public-resume/app/composables/usePubli
  *
  * 与 `/resume/:id`（看指定那一份）职责清晰分开：一个看默认，一个看指定。
  */
-const { indexable, document, resumeId, status, emptyReason, isError, refresh, resume } = usePublicResume('default')
+const { indexable, document, resumeId, revision, status, emptyReason, isError, refresh, resume } =
+  usePublicResume('default')
 
 // ⚠️ 顺序不能颠倒：必须先把 SSR 取数 `await` 完，`emptyReason` 才是最终值。
 //    同步调用那一版会永远读到 `null` —— 这正是 DAO-038 遗留①「不存在的简历返回 200」的成因，
@@ -48,6 +49,7 @@ useSeoMeta({
   <ResumePublicShell
     :document="document"
     :resume-id="resumeId"
+    :revision="revision"
     :empty-reason="emptyReason"
     :is-error="isError"
     :loading="status === 'pending'"

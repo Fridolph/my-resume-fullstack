@@ -202,7 +202,7 @@ async function setDefault(id: number) {
   try {
     await api.setDefault(id)
     await refresh()
-    toast.add({ title: '已设为默认展示', description: '公开首页现在展示这一份。', color: 'success' })
+    toast.add({ title: '已设为默认展示', description: '该简历已成为本账号的默认简历。', color: 'success' })
   } catch (problem) {
     toast.add({ title: '设置失败', description: normalizeApiError(problem).message, color: 'error' })
   } finally {
@@ -235,9 +235,9 @@ function publishTitle(item: PublishableItem): string {
  * 比让作者点一下再吃一个错误提示更好。
  */
 function starTitle(item: PublishableItem): string {
-  if (item.isDefault) return '公开首页正在展示这一份'
+  if (item.isDefault) return '本账号的默认展示简历'
   if (!item.publishedAt) return '请先发布，再设为默认展示'
-  return '设为默认展示（公开首页展示它）'
+  return '设为本账号的默认简历'
 }
 
 async function togglePublished(item: PublishableItem) {
@@ -251,10 +251,10 @@ async function togglePublished(item: PublishableItem) {
     toast.add({
       title: next ? '已发布' : '已取消发布',
       description: next
-        ? `「${item.name}」的公开链接现在可以访问了。`
+        ? `「${item.name}」已公开，访客重新访问时会看到最新保存的内容。`
         : item.isDefault
-          ? '公开链接现在打不开；它原本是默认展示，默认已一并取消。'
-          : '公开链接现在打不开。',
+          ? '已取消默认展示，所有旧分享链接永久失效。'
+          : '公开页不可访问，所有旧分享链接永久失效。',
       color: next ? 'success' : 'warning',
     })
   } catch (problem) {
@@ -566,9 +566,7 @@ function formatUpdatedAt(value: string) {
                     variant="link"
                     :disabled="item.isDefault || !item.publishedAt"
                     :loading="defaultBusyId === item.id"
-                    :aria-label="
-                      item.isDefault ? '已是默认展示（公开首页展示这一份）' : `把「${item.name}」设为默认展示`
-                    "
+                    :aria-label="item.isDefault ? '已是本账号的默认展示简历' : `把「${item.name}」设为默认展示`"
                     @click="setDefault(item.id)"
                   />
                 </UTooltip>
@@ -677,7 +675,8 @@ function formatUpdatedAt(value: string) {
                       @click="createShareLink(item)"
                     />
                     <p class="text-xs text-muted">
-                      拿到链接的人无需登录即可查看；过期或撤销后立即失效。每次分享都会生成**新的**链接，旧的可在后台管理。
+                      链接展示简历最新保存的内容。有效期和 PDF
+                      权限仅适用于此链接，已发布的公开地址仍可访问。需要保留当前内容时，请另建一份简历。
                     </p>
                   </template>
 

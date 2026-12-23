@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { resumeEditSegments, toResumeContent, toResumeContentBySection, type ResumeDocument } from '@rs/common'
+import {
+  normalizeApiError,
+  resumeEditSegments,
+  toResumeContent,
+  toResumeContentBySection,
+  type ResumeDocument,
+} from '@rs/common'
 import { resumeDisplayMock } from '#layers/public-resume/app/mock/resume-display'
 import { createResumeDraftApi } from '#layers/public-resume/app/apis/resume-draft'
 import ResumePublicHeader from './ResumePublicHeader.vue'
@@ -24,6 +30,7 @@ const props = defineProps<{
   document: ResumeDocument | null
   /** 这份简历的 id（就地编辑保存时要用；缺省则只读，不尝试落盘） */
   resumeId?: number | null
+  revision?: number | null
   /** 空态原因：`no-default` = 作者还没设默认；`not-found` = 这份不存在 */
   emptyReason: 'no-default' | 'not-found' | null
   /** 真实故障（网络 / 5xx）：与"空态"分开呈现，前者可重试、后者是业务状态 */
@@ -66,59 +73,108 @@ const editingSegments = computed(() => {
 })
 
 /**
- * 就地编辑要能落盘，否则"改了刷新就没了"。
- *
- * 用工作台同一套保存接口（`PUT /resume/:id/draft`，带 revision 条件更新），
- * 但**由本页自己防抖调用**：这里没有工作台那套完整状态机（冲突面板、备份导出），
- * 只保证"改动会被保存"，冲突时静默重取（访客/作者在看公开页时不该被弹窗打断）。
+ * 公开页保存沿用当前文档的 revision。读取本人最新草稿只用于校验所有权、
+ * 版本和最新展示配置，不能把新 revision 用在旧正文上。
  */
 const draftApi = createResumeDraftApi()
 let saveTimer: ReturnType<typeof setTimeout> | undefined
-let saving = false
+let documentGeneration = 0
 const documentSaving = shallowRef(false)
+const documentRevision = shallowRef<number | null>(props.revision ?? null)
+const contentSaveState = shallowRef<'idle' | 'pending' | 'saved' | 'error'>('idle')
+const contentSaveError = shallowRef('')
+const contentConflict = shallowRef(false)
 
-/**
- * 把当前文档写回服务端。
- *
- * 保存前**先读一次 revision**：公开页可能和工作台同时开着，直接拿一个陈旧的 revision 去写
- * 必然 409。这里的取舍是"公开页不做冲突面板" —— 读到最新 revision 后再写，
- * 冲突概率已很低；真失败就静默（访客/作者在公开页不该被弹窗打断），
- * 内容仍在页面上，刷新后能看到服务端的真实状态。
- */
+async function changeEditMode(enabled: boolean) {
+  if (!enabled) {
+    editMode.value = false
+    return
+  }
+  const id = props.resumeId
+  const expected = documentGeneration
+  if (!id || !canEdit.value || documentRevision.value == null) return
+  try {
+    const current = await draftApi.read(String(id))
+    if (expected !== documentGeneration) return
+    if (current.revision !== documentRevision.value) {
+      toast.add({ title: '简历已更新', description: '请刷新页面后再进入编辑模式。', color: 'warning' })
+      return
+    }
+    editMode.value = true
+  } catch {
+    if (expected === documentGeneration) toast.add({ title: '无法编辑此简历', color: 'error' })
+  }
+}
+
 async function persistDocument() {
   const doc = props.document
   const id = props.resumeId
-  if (!doc || !id || !editable.value || saving) return
+  const revision = documentRevision.value
+  if (!doc || !id || revision == null || !canEdit.value || contentConflict.value || documentSaving.value) return
   if (fieldsSaving.value || fieldsLoading.value || displaySaving.value) {
     schedulePersist()
     return
   }
-  saving = true
   documentSaving.value = true
+  const expected = documentGeneration
+  const submitted = JSON.parse(JSON.stringify(doc)) as ResumeDocument
+  contentSaveState.value = 'pending'
+  contentSaveError.value = ''
   try {
-    serverSaveState.value = 'pending'
     const current = await draftApi.read(String(id))
-    await draftApi.save(String(id), {
-      expectedRevision: current.revision,
-      document: {
-        ...JSON.parse(JSON.stringify(doc)),
-        display: serverDisplay.value ?? JSON.parse(JSON.stringify(doc)).display,
-      },
+    if (expected !== documentGeneration) return
+    if (current.revision !== revision) {
+      contentConflict.value = true
+      contentSaveState.value = 'error'
+      contentSaveError.value = '简历已被其他窗口修改。本地输入已保留，请备份后刷新。'
+      return
+    }
+    const saved = await draftApi.save(String(id), {
+      expectedRevision: revision,
+      document: { ...submitted, display: current.document.display },
     })
-  } catch {
-    // 静默：见上面的取舍说明
+    if (expected !== documentGeneration) return
+    documentRevision.value = saved.revision
+    contentSaveState.value = 'saved'
+  } catch (problem) {
+    if (expected !== documentGeneration) return
+    contentConflict.value = normalizeApiError(problem).code === 409
+    contentSaveState.value = 'error'
+    contentSaveError.value = contentConflict.value
+      ? '简历已被其他窗口修改。本地输入已保留，请备份后刷新。'
+      : '正文保存失败，本地输入已保留。'
   } finally {
-    saving = false
     documentSaving.value = false
+    if (
+      expected === documentGeneration &&
+      contentSaveState.value === 'saved' &&
+      JSON.stringify(doc.content) !== JSON.stringify(submitted.content)
+    ) {
+      schedulePersist()
+    }
   }
 }
 
 function schedulePersist() {
-  if (!import.meta.client || !editable.value || !props.resumeId) return
+  if (!import.meta.client || !canEdit.value || !props.resumeId || contentConflict.value) return
+  if (!editable.value && contentSaveState.value !== 'pending' && contentSaveState.value !== 'saved') return
   if (saveTimer) clearTimeout(saveTimer)
-  serverSaveState.value = 'pending'
-  saveTimer = setTimeout(() => void persistDocument(), 1500)
+  contentSaveState.value = 'pending'
+  saveTimer = setTimeout(() => void persistDocument(), 2500)
 }
+
+watch(
+  () => [props.resumeId, props.document, user.value?.id, props.revision] as const,
+  () => {
+    documentGeneration++
+    if (saveTimer) clearTimeout(saveTimer)
+    documentRevision.value = props.revision ?? null
+    editMode.value = false
+    contentSaveState.value = 'idle'
+    contentSaveError.value = ''
+    contentConflict.value = false
+  },
+)
 
 /**
  * 服务端那份展示配置的快照（见 `persistDocument` 里的说明）。
@@ -143,7 +199,13 @@ const documentReady = ref(false)
  * 于是"改了内容"时页头毫无反应（内容根本没写库），看起来像保存坏了。
  * 两个状态含义不同，必须分开：本机样式、服务端内容。
  */
-const serverSaveState = ref<'idle' | 'pending' | 'saved' | 'error'>('idle')
+const appearanceSaveState = ref<'idle' | 'pending' | 'saved' | 'error'>('idle')
+const serverSaveState = computed(() => {
+  const states = [contentSaveState.value, appearanceSaveState.value]
+  if (states.includes('error')) return 'error'
+  if (states.includes('pending')) return 'pending'
+  return states.includes('saved') ? 'saved' : 'idle'
+})
 
 watch(
   () => props.document?.content,
@@ -162,6 +224,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  documentGeneration++
   if (saveTimer) clearTimeout(saveTimer)
 })
 
@@ -266,11 +329,11 @@ async function persistDisplay() {
     if (expected !== displayGeneration) return
     serverDisplay.value = response.display
     synchronizeFields(response.display)
-    serverSaveState.value = 'saved'
+    appearanceSaveState.value = 'saved'
   } catch {
     if (expected !== displayGeneration) return
     displayError.value = '外观保存失败，本地设置已保留。请核对后重试。'
-    serverSaveState.value = 'error'
+    appearanceSaveState.value = 'error'
   } finally {
     if (expected === displayGeneration) displaySaving.value = false
   }
@@ -284,7 +347,7 @@ watch(
   },
   () => {
     if (!documentReady.value || !fieldsEditable.value || !props.resumeId) return
-    serverSaveState.value = 'pending'
+    appearanceSaveState.value = 'pending'
     if (displayTimer) clearTimeout(displayTimer)
     displayTimer = setTimeout(() => void persistDisplay(), 1500)
   },
@@ -406,9 +469,26 @@ useHead({
               : ''
       "
       @display="displayOpen = true"
-      @update:edit-mode="editMode = $event"
+      @update:edit-mode="changeEditMode"
       @reset="resetDisplay"
     />
+
+    <div
+      v-if="contentSaveError"
+      role="alert"
+      class="content-max flex flex-wrap items-center gap-3 px-4 py-2 text-sm text-error"
+    >
+      <p>{{ contentSaveError }}</p>
+      <UButton
+        v-if="!contentConflict"
+        label="重试保存正文"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        :loading="documentSaving"
+        @click="persistDocument"
+      />
+    </div>
 
     <template v-if="document && content">
       <ResumePublicView

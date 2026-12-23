@@ -286,7 +286,7 @@ export class ResumeService {
    * 工作区随首份简历创建，缺失时按资源不可访问返回 404，不为设置默认隐式创建空间。
    * 锁随提交或回滚释放；保持工作区→简历/分享→审计的顺序，事务内不执行外部请求。
    */
-  private async lockWorkspace(transaction: Prisma.TransactionClient, currentUser: AuthUser): Promise<void> {
+  async lockWorkspace(transaction: Prisma.TransactionClient, currentUser: AuthUser): Promise<void> {
     const workspaces = await transaction.$queryRaw<{ user_id: string }[]>`
       SELECT user_id FROM resume_workspaces WHERE user_id = ${currentUser.userId} FOR UPDATE
     `

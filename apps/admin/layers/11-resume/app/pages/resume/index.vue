@@ -403,7 +403,7 @@ async function confirmDelete() {
               用 `UTooltip` 而不是原生 `title` —— `title` 延迟 1s、样式不可控、触屏没有。
               默认星：**空心 = 未生效、实心 = 已生效**（Lucide 无 filled 变体，用 `fill-current` 填）。
             -->
-            <UTooltip text="设为默认展示（公开首页展示这一份）">
+            <UTooltip text="设为本账号的默认简历">
               <UButton
                 icon="i-lucide-star"
                 size="xs"

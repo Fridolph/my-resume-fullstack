@@ -2,6 +2,7 @@
 import ResumePublicShell from '#layers/public-resume/app/components/resume/ResumePublicShell.vue'
 import { applyEmptyStatus } from '#layers/public-resume/app/composables/usePublicResume'
 import { createShareApi } from '#layers/public-resume/app/apis/share'
+import { normalizeApiError } from '@rs/common'
 
 /**
  * `/share/:token` —— **受控分享**链接的访客页面。
@@ -34,7 +35,7 @@ const FAILURE_MESSAGES: Record<string, string> = {
  * 取数结果是**判别联合**（成功 / 带着错误码的失败），而不是"抛异常 + 旁路 ref"：
  * SSR 阶段只在 `data` 里往返，旁路的 `ref` 不会被序列化到 payload，客户端会读到空值。
  */
-const { data, status } = await useAsyncData(
+const { data, status, refresh } = await useAsyncData(
   () => `share-link-${token.value}`,
   async () => {
     if (!token.value) {
@@ -43,11 +44,11 @@ const { data, status } = await useAsyncData(
     try {
       return { ok: true as const, payload: await shareApi.read(token.value) }
     } catch (problem) {
-      const code =
-        (problem as { data?: { errorCode?: string } })?.data?.errorCode ??
-        (problem as { errorCode?: string })?.errorCode ??
-        'Share.Link:notFound'
-      return { ok: false as const, code }
+      const error = normalizeApiError(problem)
+      if (error.code === 404 || error.code === 400) {
+        return { ok: false as const, code: error.errorCode ?? 'Share.Link:notFound' }
+      }
+      return { ok: false as const, code: 'service-unavailable' }
     }
   },
   { watch: [token] },
@@ -68,7 +69,10 @@ const document = computed(() => (data.value?.ok ? data.value.payload.draft.docum
 const hasDocument = computed(() => Boolean(document.value))
 
 // 未取到文档 ⇒ 404（与公开页同一套口径：不存在的资源就该是 404，而不是 200 空态）
-if (!hasDocument.value && status.value !== 'pending') {
+const unavailable = computed(() => failureCode.value === 'service-unavailable')
+if (unavailable.value) {
+  setResponseStatus(503)
+} else if (!hasDocument.value && status.value !== 'pending') {
   applyEmptyStatus('not-found')
 }
 
@@ -124,10 +128,17 @@ useSeoMeta({ title: () => pageTitle.value })
   <!-- 失效路径：说清是哪种失效 —— 比统一"不存在"更友好，且不含简历内容 -->
   <main v-else class="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-3 px-4 text-center">
     <UIcon name="i-lucide-link-2-off" class="size-10 text-muted" />
-    <h1 class="text-lg font-semibold text-highlighted">分享链接不可用</h1>
+    <h1 class="text-lg font-semibold text-highlighted">{{ unavailable ? '暂时无法读取简历' : '分享链接不可用' }}</h1>
     <p class="text-sm text-muted">
-      {{ failureCode ? (FAILURE_MESSAGES[failureCode] ?? '分享链接不可用。') : '正在加载…' }}
+      {{
+        unavailable
+          ? '服务暂不可用，请稍后重试。'
+          : failureCode
+            ? (FAILURE_MESSAGES[failureCode] ?? '分享链接不存在，请检查链接。')
+            : '正在加载…'
+      }}
     </p>
+    <UButton v-if="unavailable" label="重试" :loading="status === 'pending'" @click="refresh()" />
     <UButton to="/" color="neutral" variant="subtle" label="回到首页" />
   </main>
 </template>
