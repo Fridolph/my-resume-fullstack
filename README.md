@@ -65,9 +65,9 @@ bash apps/server/scripts/test-resume-isolated.sh
 ## 公开简历收录设置（#68）
 
 每份简历独立设置“允许搜索引擎收录”，默认关闭；不代表已发布或授予访问权。
-本人列表的收录设置由 web `/my-resumes` 与 admin `/resume` 各自的业务组件承载，权限沿用各端身份能力，不把业务判断下沉通用 UI。公开首页和指定简历页从同次响应输出 SSR robots；分享始终 noindex。设计、迁移边界和验证证据见 [收录规则设计](./docs/server/12_公开简历收录规则_设计.md) 与 [DAO-062](./dao/tasks/DAO-062-公开简历收录规则.md)。UI 仍待 Owner 实看，不能把工作区实现写成已发布。
+本人可在 Web `/my-resumes` 和 Admin `/resume` 的搜索引擎收录设置中逐份保存，权限沿用各端身份能力。公开首页和指定简历页从同次响应输出 SSR robots；分享始终 noindex。设计、迁移边界和验证证据见 [收录规则设计](./docs/server/12_公开简历收录规则_设计.md) 与 [DAO-062](./dao/tasks/DAO-062-公开简历收录规则.md)。
 
-运行新版服务端前，需先在已确认目标库应用 `20261207000000_resume_indexable`（只有默认 false 的增量列），再部署服务端与前端；应用回退保留列。当前只授权隔离库验证，未应用日常数据库。隔离验证入口（依赖先 `pnpm build`、本机 PostgreSQL 工具与 Playwright 浏览器）：
+运行新版服务端前，确认目标库已应用 `20261207000000_resume_indexable`（默认 false 的增量列），再部署服务端与前端。应用回退保留列。隔离验证入口（依赖先 `pnpm build`、本机 PostgreSQL 工具与 Playwright 浏览器）：
 
 ```bash
 RESUME_TEST_BROWSER_CHANNEL=chrome bash apps/server/scripts/test-resume-indexing-isolated.sh

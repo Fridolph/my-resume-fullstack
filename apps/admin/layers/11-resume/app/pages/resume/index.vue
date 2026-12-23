@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ResumeIndexingSettings from '../../components/ResumeIndexingSettings.vue'
 import type { TableColumn } from '@nuxt/ui'
 import { useQueryCache } from '@pinia/colada'
 import { normalizeApiError, resolveApiErrorMessage, type ResumeSummary } from '@rs/common'
@@ -311,6 +312,7 @@ async function confirmDelete() {
         <p class="mt-1 text-xs text-muted">{{ item.locale }} · 更新于 {{ formatUpdatedAt(item.updatedAt) }}</p>
 
         <div class="mt-4 flex items-center gap-1 border-t border-default pt-3">
+          <ResumeIndexingSettings :resume-id="item.id" :indexable="item.indexable" @saved="refresh" />
           <UButton
             icon="i-lucide-star"
             size="xs"
@@ -398,6 +400,7 @@ async function confirmDelete() {
 
         <template #actions-cell="{ row }">
           <div class="flex items-center justify-end gap-1">
+            <ResumeIndexingSettings :resume-id="row.original.id" :indexable="row.original.indexable" @saved="refresh" />
             <!--
               纯图标按钮**必须**有 tooltip（Owner 2026-10-19）：没有文案时用户只能靠猜。
               用 `UTooltip` 而不是原生 `title` —— `title` 延迟 1s、样式不可控、触屏没有。

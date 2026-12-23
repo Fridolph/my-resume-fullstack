@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ResumeIndexingSettings from '../../components/resume/ResumeIndexingSettings.vue'
 import { normalizeApiError } from '@rs/common'
 import { useQuery } from '@pinia/colada'
 import { queryKeys } from '~/lib/query-keys'
@@ -540,6 +541,7 @@ function formatUpdatedAt(value: string) {
               </div>
 
               <div class="flex items-center gap-1">
+                <ResumeIndexingSettings :resume-id="item.id" :indexable="item.indexable" @saved="reloadList" />
                 <!--
                   图标语义（Owner 2026-10-19）：**line = 未生效 / fill = 已生效**。
                   用 Remix Icon（`ri:`）的成对变体，而不是 Lucide + `fill-current`：
