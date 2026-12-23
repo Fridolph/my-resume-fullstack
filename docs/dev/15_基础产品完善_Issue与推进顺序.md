@@ -19,14 +19,14 @@
 | R08 / F03 字段显示 | [#64 六项展示开关](https://github.com/Fridolph/my-resume-fullstack/issues/64) | Owner 已实看通过，隔离库保存回读、跨连接冲突及 PDF 内容过滤已验；公开 API 保留原数据。见 [DAO-057](../../dao/tasks/DAO-057-六项展示开关设计与闭环.md) |
 | R02 / F04 默认唯一 | [#65 默认简历并发](https://github.com/Fridolph/my-resume-fullstack/issues/65) | `done`：工作区锁与 ReadCommitted、临时真库交错/审计回滚及 HTTP 已验证，2026-12-04 合入 dev；见 [DAO-058](../../dao/tasks/DAO-058-默认简历并发唯一性.md)，不改表或修复日常数据 |
 | R03 / F04 首页归属 | [#66 首页作者选择](https://github.com/Fridolph/my-resume-fullstack/issues/66) | `done`：按稳定 userId 绑定站点作者，双作者 HTTP、SSR 与桌面/移动端浏览器验证通过；部署绑定步骤见 [DAO-060](../../dao/tasks/DAO-060-首页作者规则设计.md) |
-| R04/R05 / F04 公开承诺 | [#67 发布与分享语义](https://github.com/Fridolph/my-resume-fullstack/issues/67) | [DAO-061](../../dao/tasks/DAO-061-发布内容与分享限制语义.md)：已确认保存后首页/指定公开页读取最新内容，补回归验证；分享已确认读取最新内容，保留节点时另建简历，提示/完整运行验收仍待补，不自动开发快照 |
-| R06 / F04 SEO | [#68 收录开关或明确延期](https://github.com/Fridolph/my-resume-fullstack/issues/68) | [DAO-062](../../dao/tasks/DAO-062-公开简历收录规则.md) 已确认 [设计](../server/12_公开简历收录规则_设计.md)：独立开关默认关闭、分享始终 noindex，已进入实现，迁移/接口/两端入口及 SSR 正在验证 |
-| R09 / F02 工作入口 | [#69 Dashboard 真实化](https://github.com/Fridolph/my-resume-fullstack/issues/69) | 用现有简历数据/有效入口取代假数据，或明确 Demo；先确认最小页面方案，不扩统计后台 |
-| R09 / 跨模块承诺 | [#70 帮助与有效入口](https://github.com/Fridolph/my-resume-fullstack/issues/70) | 导航切片已自测、待 Owner 界面验收，见 [DAO-055](../../dao/tasks/DAO-055-管理端业务导航清理.md)；帮助、注册/找回、AI 回退仍待分片处理，公开说明依赖 #67 |
-| R08 / F03/F06 素材 | [#71 素材与外链闭环](https://github.com/Fridolph/my-resume-fullstack/issues/71) | 先确认需要的图片位置与外链行为；复用 #46 上传，不做导入/对象存储/清理系统 |
+| R04/R05 / F04 公开承诺 | [#67 发布与分享语义](https://github.com/Fridolph/my-resume-fullstack/issues/67) | `done`：已确认保存即更新公开内容、token 独立限制，完成真实 HTTP/SSR、PDF、冲突与失败恢复。见 [DAO-061](../../dao/tasks/DAO-061-发布内容与分享限制语义.md) |
+| R06 / F04 SEO | [#68 收录开关或明确延期](https://github.com/Fridolph/my-resume-fullstack/issues/68) | `done`：独立收录开关、双端设置、SSR robots 与审计已验证，见 [DAO-062](../../dao/tasks/DAO-062-公开简历收录规则.md) |
+| R09 / F02 工作入口 | [#69 Dashboard 真实化](https://github.com/Fridolph/my-resume-fullstack/issues/69) | `done`：本人简历总数、最近五份、真实状态及快捷入口已验证，见 [DAO-068](../../dao/tasks/DAO-068-后台简历工作入口.md) |
+| R09 / 跨模块承诺 | [#70 帮助与有效入口](https://github.com/Fridolph/my-resume-fullstack/issues/70) | `done`：登录、导航、帮助和 AI 禁用/回退已交付，见 [DAO-065](../../dao/tasks/DAO-065-账号头像与简历页头.md) |
+| R08 / F03/F06 素材 | [#71 素材与外链闭环](https://github.com/Fridolph/my-resume-fullstack/issues/71) | `done`：两端真实图片上传、画廊、外链及公开分享回读已验证，见 [DAO-069](../../dao/tasks/DAO-069-简历主视觉素材与外链.md) |
 | API 交付 | [#72 OpenAPI 与模块契约](https://github.com/Fridolph/my-resume-fullstack/issues/72) | 按模块补齐 40 条路由及字段/权限/示例；各修复先同步自己的接口，不等此单一次补完 |
 | V01/V02 回归入口 | [#73 HTTP 回归脚本](https://github.com/Fridolph/my-resume-fullstack/issues/73) | 已合回 dev，覆盖硬删除、现行 CRUD、草稿冲突与跨作者隔离；见 [DAO-063](../../dao/tasks/DAO-063-简历HTTP回归脚本.md) |
-| V01～V07 联合验收 | [#74 三端与运行交接](https://github.com/Fridolph/my-resume-fullstack/issues/74) | 汇总各单证据与 #39/#46 结果；未验证项明确保留，部署/CI/CD 改造另走设计授权 |
+| V01～V07 联合验收 | [#74 三端与运行交接](https://github.com/Fridolph/my-resume-fullstack/issues/74) | `done`：已完成集成回归与运行交接，见 [DAO-070](../../dao/tasks/DAO-070-三端联合验收与运行交接.md)；生产环境条件按部署验收 |
 
 ## 3. 建议推进顺序
 

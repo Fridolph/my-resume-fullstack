@@ -247,14 +247,14 @@ try {
   // "Prisma 抛错 → 过滤器记栈 → 客户端只看到稳定文案"这条完整链路。
   // 停的是 `mktemp -d` 出来的临时实例（外层 shell 的 cleanup 还会再停一次，无副作用）。
   //
-  // 用 `/resume/public`：它是 `@Public()` 且要查库 —— 停库之后仍能发起（不需要先登录拿 token）。
+  // 指定公开简历无需登录或首页作者绑定，且会真实查询数据库。
   const pgData = process.env.RESUME_TEST_PG_DATA
   if (pgData) {
     await prisma.$disconnect()
     execFileSync('pg_ctl', ['-D', pgData, 'stop', '-m', 'fast'], { stdio: 'ignore' })
 
     const brokenId = 'db-failure-0006'
-    const broken = await request('/resume/public', { traceId: brokenId })
+    const broken = await request(`/resume/public/${resumeId}`, { traceId: brokenId })
     await check('4. DB 故障 500：有可关联堆栈，响应体不含内部细节', () => {
       assert.equal(broken.status, 500, `应 500，实际 ${broken.status}`)
       assert.equal(broken.body.message, '服务器内部错误', '响应体泄露了内部错误信息')
