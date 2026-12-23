@@ -11,8 +11,7 @@ import ResumeHeroInterestWall from './parts/ResumeHeroInterestWall.vue'
  * 零件与 pro 共用：头像（`ResumeHeroAvatar`）、信息块（`ResumeHeroInfo`）、
  * 兴趣墙（`ResumeHeroInterestWall`）—— 复用的是**数据与行为**，各档的形态差异由零件内部按 `variant` 分。
  *
- * ⚠️ 翻牌只是视觉：旧站那头像是指向 `/ai-talk` 的 AI 对话入口，属 `12-ai-talk` 域，
- * 本仓不接跳转（feature layer 之间不得互相 import）。
+ * 翻牌及可选外链由头像零件处理。
  */
 const props = defineProps<ResumeHeroProps>()
 const { profile, slogans, links } = useHero(props)
@@ -20,12 +19,7 @@ const { profile, slogans, links } = useHero(props)
 
 <template>
   <div class="flex flex-col items-center gap-4 text-center">
-    <ResumeHeroAvatar :content="content" :options="options" :variant="variant">
-      <!-- 纯装饰徽标：旧站此处是 AI 对话入口，本仓不接跳转 -->
-      <template #badge>
-        <span aria-hidden="true" class="flip-badge">talk with me ...</span>
-      </template>
-    </ResumeHeroAvatar>
+    <ResumeHeroAvatar :content="content" :options="options" :variant="variant" />
 
     <p v-for="line in slogans" :key="line" class="gradient-copy max-w-full text-sm font-semibold leading-6">
       {{ line }}
@@ -76,23 +70,6 @@ const { profile, slogans, links } = useHero(props)
 </template>
 
 <style scoped>
-/* ── 头像上的装饰徽标（翻牌本体在 `parts/ResumeHeroAvatar.vue`）── */
-.flip-badge {
-  position: absolute;
-  top: 0.1rem;
-  right: -0.5rem;
-  z-index: 1;
-  border-radius: 9999px;
-  padding: 0.25rem 0.55rem;
-  font-size: 0.55rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: #fff;
-  background: var(--resume-primary);
-}
-
 /* ── 标语渐变文字 ───────────────────────────────────── */
 .gradient-copy {
   background-image: linear-gradient(

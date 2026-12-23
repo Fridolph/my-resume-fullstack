@@ -100,7 +100,7 @@ export interface ResumeProfileHero {
   backImageUrl: string
   /**
    * 旧站指向站内 AI 对话页（`/ai-talk`）。
-   * 本仓**只存不跳转**：翻牌是纯视觉，接入对话属跨域能力，另立任务。
+   * 仅 HTTP(S) 外链在标准/精致风格提供独立跳转入口；历史站内路径保留但不跳转。
    */
   linkUrl: string
   /** 标语；渲染时最多取 2 条（与旧站一致） */

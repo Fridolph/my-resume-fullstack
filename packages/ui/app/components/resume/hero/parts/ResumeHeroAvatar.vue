@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { ResumeSectionBodyProps } from '../../../../types/resume-view-props'
+import { resumeLinkSchema } from '@rs/common'
+import type { VNode } from 'vue'
 import { useHero } from '#layers/ui/app/composables/useHero'
 
 /**
@@ -9,11 +11,9 @@ import { useHero } from '#layers/ui/app/composables/useHero'
  * 差异只在伴随动效 —— pro 多一层鼠标跟随光晕（`glow`）。
  * 所以它是零件而不是两个实现：同一份数据、同一段 3D，只有光晕与徽标不同。
  *
- * 徽标交给调用方（`#badge` 插槽）：standard 是纯装饰的 "talk with me ..."，
- * pro 是真实的求职状态徽标，语义不同，不该由零件替它们决定。
+ * 徽标交给调用方（`#badge` 插槽）：pro 显示真实求职状态。
  *
- * ⚠️ 翻牌只是视觉：旧站那头像是指向 `/ai-talk` 的 AI 对话入口，属 `12-ai-talk` 域；
- * 本仓不接跳转（跨域能力另立卡），`hero.linkUrl` 只存不跳。
+ * 翻牌与外链各自独立：外链只接受 HTTP(S)，历史站内地址不会导航。
  *
  * 样式约定：布局 / 尺寸 / 颜色 / 圆角 / 过渡一律写在标签上（Tailwind）；
  * style 块 只留两段 media ——「父 hover 改子 transform」的翻牌与它的 reduced-motion 覆盖
@@ -21,10 +21,43 @@ import { useHero } from '#layers/ui/app/composables/useHero'
  */
 const props = defineProps<ResumeSectionBodyProps>()
 
-/** 徽标由调用方渲染（standard 是装饰徽标、pro 是求职状态），这里只把 availability 递出去 */
+/** 徽标由调用方渲染，这里提供求职状态。 */
 defineSlots<{ badge?: (props: { availability: string }) => unknown }>()
 
-const { profile, avatarText, hasAvatarImage, availability } = useHero(props)
+const { profile, avatarText, availability } = useHero(props)
+const frontBroken = shallowRef(false)
+const backBroken = shallowRef(false)
+const flipped = shallowRef(false)
+watch(
+  () => profile.value.hero.frontImageUrl,
+  () => {
+    frontBroken.value = false
+    flipped.value = false
+  },
+)
+watch(
+  () => profile.value.hero.backImageUrl,
+  () => {
+    backBroken.value = false
+    flipped.value = false
+  },
+)
+const front = computed(() => (frontBroken.value ? '' : profile.value.hero.frontImageUrl))
+const back = computed(() => (backBroken.value ? '' : profile.value.hero.backImageUrl))
+const canFlip = computed(() => Boolean(front.value && back.value && front.value !== back.value))
+const externalLink = computed(() =>
+  resumeLinkSchema.safeParse(profile.value.hero.linkUrl).success ? profile.value.hero.linkUrl : undefined,
+)
+
+function markBroken(side: 'front' | 'back') {
+  if (side === 'front' ? front.value : !back.value) frontBroken.value = true
+  else backBroken.value = true
+}
+
+function checkImage(node: VNode, side: 'front' | 'back') {
+  const image = node.el as HTMLImageElement
+  if (image.complete && !image.naturalWidth) markBroken(side)
+}
 
 const spotlight = ref({ x: 50, y: 30 })
 const spotlightOn = ref(false)
@@ -52,28 +85,47 @@ const showGlow = computed(() => props.variant === 'pro')
 
 <template>
   <div class="relative w-fit">
-    <div
+    <component
+      :is="canFlip ? 'button' : 'div'"
+      :type="canFlip ? 'button' : undefined"
+      :aria-label="canFlip ? '切换头像正反面' : undefined"
+      :aria-pressed="canFlip ? flipped : undefined"
+      :class="
+        canFlip
+          ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+          : ''
+      "
       class="hero-avatar relative size-28 perspective-[900px]"
+      @click="canFlip && (flipped = !flipped)"
       @mouseenter="spotlightOn = true"
       @mousemove="onGlowMove"
       @mouseleave="spotlightOn = false"
     >
       <div
-        v-if="hasAvatarImage"
+        v-if="front || back"
         class="hero-avatar-inner relative size-full transition-[transform] duration-[850ms] ease-[cubic-bezier(0.4,0,0.2,1)] [transform-style:preserve-3d] motion-reduce:transition-none"
+        :class="{ 'is-flipped': canFlip && flipped }"
       >
         <div
           class="absolute inset-0 overflow-hidden rounded-full border border-[color-mix(in_srgb,var(--resume-primary)_35%,transparent)] [backface-visibility:hidden]"
         >
-          <img :src="profile.hero.frontImageUrl" :alt="`${profile.name} 头像`" class="h-full w-full object-cover" />
+          <img
+            :src="front || back"
+            :alt="`${profile.name} 头像`"
+            class="h-full w-full object-cover"
+            @error="markBroken('front')"
+            @vue:mounted="checkImage($event, 'front')"
+          />
         </div>
         <div
           class="absolute inset-0 overflow-hidden rounded-full border border-[color-mix(in_srgb,var(--resume-primary)_35%,transparent)] [backface-visibility:hidden] [transform:rotateY(180deg)]"
         >
           <img
-            :src="profile.hero.backImageUrl || profile.hero.frontImageUrl"
+            :src="back || front"
             :alt="`${profile.name} 头像（另一面）`"
             class="h-full w-full object-cover"
+            @error="markBroken('back')"
+            @vue:mounted="checkImage($event, 'back')"
           />
         </div>
       </div>
@@ -93,9 +145,18 @@ const showGlow = computed(() => props.variant === 'pro')
         aria-hidden="true"
         :style="glowStyle"
       />
-    </div>
+    </component>
 
     <slot name="badge" :availability="availability" />
+    <a
+      v-if="externalLink"
+      :href="externalLink"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="mt-2 flex items-center justify-center gap-1 text-xs font-medium resume-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
+      访问外链 <UIcon name="i-lucide-external-link" class="size-3" />
+    </a>
   </div>
 </template>
 
@@ -115,8 +176,12 @@ const showGlow = computed(() => props.variant === 'pro')
   }
 }
 
+.hero-avatar-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .hero-avatar:hover .hero-avatar-inner {
+  .hero-avatar:hover .hero-avatar-inner:not(.is-flipped) {
     transform: none;
   }
 }

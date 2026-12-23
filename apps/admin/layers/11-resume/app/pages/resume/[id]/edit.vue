@@ -16,6 +16,8 @@ import { queryKeys } from '~/lib/query-keys'
 // 这也和工作台的写法一致（见 `ResumeDraftWorkspace.vue`）。
 import CustomSectionField from '#layers/ui/app/components/resume/CustomSectionField.vue'
 import ResumeModuleList from '#layers/ui/app/components/resume/ResumeModuleList.vue'
+import ResumeProfileAssetsEditor from '#layers/ui/app/components/resume/ResumeProfileAssetsEditor.vue'
+import { uploadFiles } from '~/apis/files'
 import ResumeDisplayOptionsEditor from '#layers/ui/app/components/resume/ResumeDisplayOptionsEditor.vue'
 import { useResumeDisplayOptions } from '#layers/ui/app/composables/useResumeDisplayOptions'
 import { createResumeApi } from '../../../apis/resume'
@@ -76,6 +78,18 @@ const loadedName = ref('')
 const revision = ref(1)
 const saving = ref(false)
 const saveError = ref('')
+const assetsUploading = shallowRef(false)
+
+async function uploadResumeImage(file: File): Promise<string> {
+  assetsUploading.value = true
+  try {
+    const [uploaded] = await uploadFiles(file, { purpose: 'resume-asset' })
+    if (!uploaded) throw new Error('上传失败：没有返回文件')
+    return uploaded.originalFilePath
+  } finally {
+    assetsUploading.value = false
+  }
+}
 
 const fieldsAllowed = computed(() => Boolean(session.value?.userId) && hasPermission('Resume.Display:edit'))
 const {
@@ -169,6 +183,10 @@ const moduleListSections = computed(() =>
 const selectedId = ref<string | null>(null)
 
 const selectedSection = computed(() => editableSections.value.find(section => section.id === selectedId.value) ?? null)
+const selectedProfile = computed(() => {
+  const section = document.value?.content.sections.find(item => item.id === selectedId.value)
+  return section?.type === 'profile' ? section : null
+})
 
 // 初次进入默认选第一个；选中的模块被删除后回退到第一个
 watch(
@@ -244,7 +262,7 @@ function removeCustom(id: string) {
 const isLoading = computed(() => loadStatus.value === 'pending')
 
 async function save() {
-  if (!document.value || saving.value || fieldsSaving.value || fieldsLoading.value) {
+  if (!document.value || saving.value || fieldsSaving.value || fieldsLoading.value || assetsUploading.value) {
     return
   }
 
@@ -320,7 +338,7 @@ async function save() {
         <UButton to="/resume" color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="返回" />
         <UButton
           :loading="saving"
-          :disabled="isLoading || !document || fieldsSaving || fieldsLoading"
+          :disabled="isLoading || !document || fieldsSaving || fieldsLoading || assetsUploading"
           icon="i-lucide-save"
           label="保存"
           @click="save"
@@ -396,12 +414,20 @@ async function save() {
               :sections="moduleListSections"
               :hidden="document.display.sections.hidden"
               :selected="selectedId ?? undefined"
-              @select="selectedId = $event"
+              @select="!assetsUploading && (selectedId = $event)"
               @toggle-hidden="toggleSectionHidden"
             />
 
             <div class="mt-3 border-t border-default pt-3">
-              <UButton block icon="i-lucide-plus" variant="soft" size="sm" label="添加自定义模块" @click="addCustom" />
+              <UButton
+                block
+                icon="i-lucide-plus"
+                variant="soft"
+                size="sm"
+                label="添加自定义模块"
+                :disabled="assetsUploading"
+                @click="addCustom"
+              />
               <p class="mt-2 text-xs text-muted">
                 预设模块不可删除；自定义模块（{{ customSections.length }} 个）可增删。
               </p>
@@ -437,16 +463,27 @@ async function save() {
               <!-- 日期只读：字段类型表达不了契约的日期联合，先如实展示，不做一个会写坏数据的文本框 -->
             </MySchemaForm>
 
+            <ResumeProfileAssetsEditor
+              v-if="selectedProfile"
+              :key="selectedProfile.id"
+              v-model="selectedProfile.data"
+              :upload-image="uploadResumeImage"
+              :disabled="saving || assetsUploading"
+              class="mt-8"
+            />
+
             <!-- 自定义模块：复用 `packages/ui` 的字段适配层（与 web 工作台同一份），
                  只是把"自动保存"换成"随本页保存按钮一起提交"。
                  `v-model` 绑的是**数组里的那个区块本体**：适配层内部完成"草稿 ⇄ 契约"转换后
                  把完整区块 emit 回来，这里只做整体替换，不自己拼形状。 -->
             <CustomSectionField
-              v-else-if="selectedSection.type === 'custom'"
+              v-if="selectedSection.type === 'custom'"
               v-model="document.content.sections[selectedSection.index] as ResumeCustomSectionNode"
             />
 
-            <p v-else class="text-sm text-muted">这个模块还没有对应的表单，内容保持原样。</p>
+            <p v-else-if="!selectedSection.segments.length" class="text-sm text-muted">
+              这个模块还没有对应的表单，内容保持原样。
+            </p>
           </ResumeEditPanel>
 
           <UCard v-else>

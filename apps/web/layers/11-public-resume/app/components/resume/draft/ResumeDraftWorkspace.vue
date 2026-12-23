@@ -15,6 +15,7 @@ import CapabilityEditor from '../capabilities/CapabilityEditor.vue'
 import CustomSectionField from '#layers/ui/app/components/resume/CustomSectionField.vue'
 import ResumeDraftPreview from './ResumeDraftPreview.vue'
 import ResumeDraftArrangement from './ResumeDraftArrangement.vue'
+import ResumeDocumentEditorDrawer from '../ResumeDocumentEditorDrawer.vue'
 const props = defineProps<{ initialId?: string | null }>()
 
 const { draft, document, status, error, staleNotice, dirty, canEdit, reauthRequired, create, load, save, backup } =
@@ -26,6 +27,8 @@ const { content: legacyContent, loadLocal: loadContent } = useResumeContent()
 const { config: legacyDisplay, loadLocal: loadDisplay } = useResumeDisplay()
 const loginOpen = ref(false)
 const editorOpen = ref(false)
+const profileOpen = ref(false)
+const profileId = ref<string | null>(null)
 const selectedId = ref('')
 const resumeId = ref('')
 const name = ref('我的求职简历')
@@ -75,6 +78,11 @@ function open(id: string) {
   if (!document.value) return
   // 自定义模块走自己的编辑器，其余（目前只有能力模块）走字段表单
   const target = document.value.content.sections.find(item => item.id === id)
+  if (target?.type === 'profile') {
+    profileId.value = target.id
+    profileOpen.value = true
+    return
+  }
   if (target?.type === 'custom') {
     openCustom(id)
     return
@@ -248,6 +256,14 @@ function openId() {
       </template>
     </template>
     <ResumeAdminLoginModal v-model:open="loginOpen" />
+    <ResumeDocumentEditorDrawer
+      v-if="canEdit && document"
+      :key="draft?.resume.id"
+      v-model:open="profileOpen"
+      :document="document"
+      :section-id="profileId"
+      :segments="[]"
+    />
     <UModal
       v-model:open="editorOpen"
       title="编辑个人能力"

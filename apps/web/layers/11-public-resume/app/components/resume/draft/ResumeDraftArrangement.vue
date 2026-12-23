@@ -18,7 +18,7 @@ function isCustom(section: { type: string }) {
 
 /** 有编辑界面的区块类型 */
 function canEdit(section: { type: string }) {
-  return section.type === 'custom' || section.type === 'capabilities'
+  return section.type === 'custom' || section.type === 'capabilities' || section.type === 'profile'
 }
 const ordered = computed(() =>
   document.value.display.sections.order.flatMap(id =>
@@ -101,7 +101,7 @@ function toggle(id: string) {
         />
         <UButton
           v-if="canEdit(section)"
-          :label="isCustom(section) ? '编辑' : '编辑能力'"
+          :label="section.type === 'capabilities' ? '编辑能力' : section.type === 'profile' ? '编辑素材' : '编辑'"
           size="sm"
           color="neutral"
           variant="soft"

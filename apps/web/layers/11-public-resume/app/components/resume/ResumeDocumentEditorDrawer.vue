@@ -2,6 +2,8 @@
 import type { FormSegmentSchema, ResumeCustomSectionNode, ResumeDocument, ResumeSection } from '@rs/common'
 // ⚠️ layer 里的组件**不保证走自动导入**，与 `apps/admin/.../edit.vue` 保持同一写法：按层路径显式引入。
 import CustomSectionField from '#layers/ui/app/components/resume/CustomSectionField.vue'
+import ResumeProfileAssetsEditor from '#layers/ui/app/components/resume/ResumeProfileAssetsEditor.vue'
+import { createUploadApi } from '#layers/public-resume/app/apis/upload'
 
 /**
  * 模块内容编辑抽屉（**文档驱动**）。
@@ -49,6 +51,17 @@ const props = defineProps<{
   /** 该模块的字段表（调用方按 `section.type` 查好传入，见顶部第 3 点） */
   segments: FormSegmentSchema[]
 }>()
+const { uploadResumeImage: uploadAsset } = createUploadApi()
+const uploading = shallowRef(false)
+
+async function uploadResumeImage(file: File) {
+  uploading.value = true
+  try {
+    return await uploadAsset(file)
+  } finally {
+    uploading.value = false
+  }
+}
 
 /**
  * 命中的区块与它在数组里的**下标**。
@@ -84,7 +97,13 @@ function finish() {
 </script>
 
 <template>
-  <MyDrawer v-model:open="open" :title="title" description="改动实时生效，并会自动保存" size="2xl">
+  <MyDrawer
+    v-model:open="open"
+    :title="title"
+    description="改动实时生效，并会自动保存"
+    :dismissible="!uploading"
+    size="2xl"
+  >
     <!-- 空态：调用方还没选中模块（或选中的模块刚被删除） -->
     <p v-if="!part" class="text-sm text-muted">请选择一个模块。</p>
 
@@ -96,6 +115,10 @@ function finish() {
     />
 
     <!-- 预设模块：有字段表就渲染字段表单（增删 / 上下移由 `MySchemaForm` 自己处理） -->
+    <div v-else-if="part.section.type === 'profile'" class="space-y-8">
+      <MySchemaForm v-if="segments.length" :root="root" :segments="segments" />
+      <ResumeProfileAssetsEditor :key="part.section.id" v-model="part.section.data" :upload-image="uploadResumeImage" />
+    </div>
     <MySchemaForm v-else-if="segments.length" :root="root" :segments="segments" />
 
     <!-- 没有字段表的模块：如实说明，不提供一个会写坏契约的空壳表单 -->
@@ -106,7 +129,7 @@ function finish() {
            （公开页是防抖自动保存）。多一个写入口就会与自动保存互相覆盖。 -->
       <div class="flex w-full items-center justify-between gap-2">
         <span class="text-muted text-xs">改动会自动保存，关闭抽屉不会撤销</span>
-        <UButton color="neutral" variant="ghost" label="完成" @click="finish" />
+        <UButton color="neutral" variant="ghost" label="完成" :disabled="uploading" @click="finish" />
       </div>
     </template>
   </MyDrawer>
