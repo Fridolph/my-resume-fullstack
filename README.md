@@ -34,7 +34,9 @@
 bash apps/server/scripts/test-resume-isolated.sh
 ```
 
-脚本使用 127.0.0.1:55433 独立数据库、4059 独立 API，执行迁移与真实 HTTP 异常/并发验证，退出时停止并清理实例，不读取项目数据库连接。端口被占用时停止，不连接已有实例。Windows 可在具备 PostgreSQL 工具的 Bash/WSL 中运行。OpenAPI 维护入口 `pnpm --filter @rs/server docs:resume` 输出文档至标准输出；更新文件需审查 diff。
+脚本使用 127.0.0.1:55433 独立数据库、4059 独立 API，执行迁移与真实 HTTP 异常/并发验证，退出时停止并清理实例，不读取项目数据库连接。端口被占用时停止，不连接已有实例。Windows 可在具备 PostgreSQL 工具的 Bash/WSL 中运行。
+
+OpenAPI 的 schema 与查询参数可用 `pnpm --silent --filter @rs/server docs:resume` 同步至标准输出。先写入临时文件，审查差异后替换 `docs/server/openapi.json`。用 `pnpm --filter @rs/server docs:resume --check` 核对 Controller、OpenAPI 与语雀总目录。
 
 默认简历并发回归（#65）：`bash apps/server/scripts/test-resume-default-isolated.sh`。使用新建临时 PostgreSQL（55435）和 API（4061），只应用已有迁移，创建合成数据，验证 Service 确定性交错、跨作者锁隔离、审计回滚和真实 HTTP。退出清理实例和临时目录，拒绝复用已占用端口；不读取 `.env` 或连接日常库。三个事务沿用表结构与 API，先锁作者工作区并显式采用 ReadCommitted。新增测试文件可独立撤回；回退应用锁无需逆迁移，但会恢复并发风险。修复前复现模式 `--reproduce-before-fix` 只适用于旧 Service 构建，不能在新实现上当作通过测试。证据见 [DAO-058](./dao/tasks/DAO-058-默认简历并发唯一性.md)。
 
@@ -73,7 +75,7 @@ bash apps/server/scripts/test-resume-isolated.sh
 RESUME_TEST_BROWSER_CHANNEL=chrome bash apps/server/scripts/test-resume-indexing-isolated.sh
 ```
 
-脚本使用固定隔离端口，拒绝占用端口、独立临时 PostgreSQL 和合成账号，退出时清理服务与数据库；不读取项目私有配置。省略 channel 时使用已安装的 Playwright Chromium。OpenAPI 本轮生成使用 `pnpm --filter @rs/server exec node scripts/resume-openapi.mjs --indexing-only`，定向同步收录契约，避免混入旧文档生成器的其他变更。
+脚本使用固定隔离端口，拒绝占用端口、独立临时 PostgreSQL 和合成账号，退出时清理服务与数据库；不读取项目私有配置。省略 channel 时使用已安装的 Playwright Chromium。
 
 ## 工程约定
 

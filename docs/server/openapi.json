@@ -3,7 +3,7 @@
   "info": {
     "title": "my-resume Server API",
     "version": "0.1.0",
-    "description": "当前已实现接口。由后端源码与 Zod Schema 人工维护；导入 Apifox 后请配置环境变量和 token。"
+    "description": "当前后端 Controller 路由契约。输入约束从 Zod 同步，授权、业务规则及响应按服务端实现维护。"
   },
   "servers": [
     {
@@ -26,7 +26,19 @@
     },
     {
       "name": "Resume",
-      "description": "本人简历的列表、草稿读写、重命名与删除；另有 `/resume/public*` 为访客可读的公开内容"
+      "description": "简历列表、草稿、发布、收录与 PDF 配置。"
+    },
+    {
+      "name": "Share",
+      "description": "分享链接授予、访客读取与管理"
+    },
+    {
+      "name": "Upload",
+      "description": "上传与公开资源地址"
+    },
+    {
+      "name": "Audit",
+      "description": "审计记录查询"
     }
   ],
   "paths": {
@@ -35,12 +47,7 @@
         "tags": ["Resume"],
         "summary": "下载与预览摘要一致的简历 PDF",
         "operationId": "downloadResumePdf",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "description": "source=published 要求登录且目标已发布；draft 限本人。documentHash 是完整 document 的 canonicalResumeJson UTF-8 SHA-256，小写十六进制。内容或 display 变化返回 409；当前发布开关不代表历史发布快照。",
+        "description": "登录后可下载已发布简历，草稿来源限本人。documentHash 是完整文档 canonicalResumeJson UTF-8 字节的 SHA-256 小写十六进制摘要。pdfConfig 可覆盖本次导出样式。文档或展示配置变化返回 409。",
         "parameters": [
           {
             "name": "id",
@@ -65,13 +72,25 @@
         },
         "responses": {
           "200": {
-            "description": "直接下载 PDF，不包 JSON 成功壳，Cache-Control: no-store",
+            "description": "PDF 文件，直接下载",
             "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "no-store"
+              },
               "Content-Disposition": {
                 "schema": {
                   "type": "string"
                 },
                 "example": "attachment; filename=\"resume-106.pdf\""
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "nosniff"
               }
             },
             "content": {
@@ -93,11 +112,18 @@
             "$ref": "#/components/responses/ResumeNotFound"
           },
           "409": {
-            "description": "文档摘要不一致，请刷新预览后重新下载",
+            "description": "摘要不一致，Resume.Pdf:changed。刷新预览后重试",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "code": 409,
+                  "data": null,
+                  "errorCode": "Resume.Pdf:changed",
+                  "message": "简历内容或展示配置已变化，请刷新预览后重新下载",
+                  "timestamp": "2026-12-01T12:00:00.000Z"
                 }
               }
             }
@@ -157,6 +183,16 @@
           },
           "401": {
             "$ref": "#/components/responses/CredentialsError"
+          },
+          "429": {
+            "description": "登录尝试过于频繁，AUTH.Login:throttled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -166,11 +202,6 @@
         "tags": ["Auth"],
         "summary": "获取当前登录身份",
         "operationId": "getAuthInfo",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "responses": {
           "200": {
             "$ref": "#/components/responses/AuthInfoSuccess"
@@ -187,11 +218,6 @@
         "summary": "读取本人资料",
         "description": "任意有效登录角色可读取本人完整安全投影；该路由声明在 /user/{id} 之前。",
         "operationId": "getMyUserProfile",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "responses": {
           "200": {
             "$ref": "#/components/responses/UserProfileSuccess"
@@ -203,6 +229,50 @@
             "$ref": "#/components/responses/UserNotFoundError"
           }
         }
+      },
+      "patch": {
+        "tags": ["User"],
+        "summary": "修改本人资料",
+        "description": "仅更新传入字段。username 和 email 会 trim 并转小写；昵称、头像可用 null 清空，手机号可用 null 或空串清空。头像传 HTTP(S) 绝对地址。",
+        "operationId": "updateMyUserProfile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              },
+              "example": {
+                "nickname": "学习者",
+                "phone": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/UserProfileSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/UserNotFoundError"
+          },
+          "409": {
+            "description": "唯一字段重复或目标用户状态已变化",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/user": {
@@ -211,29 +281,25 @@
         "summary": "查询用户列表",
         "description": "要求 admin 或 super_admin 且具备 Settings.Users:view。admin 列表的 email/phone 为掩码值，且 q 不按联系方式匹配；super_admin 返回完整联系方式。",
         "operationId": "listUsers",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "page",
             "in": "query",
             "schema": {
+              "default": 1,
               "type": "integer",
               "minimum": 1,
-              "default": 1
+              "maximum": 9007199254740991
             }
           },
           {
             "name": "pageSize",
             "in": "query",
             "schema": {
+              "default": 20,
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "default": 20
+              "maximum": 100
             }
           },
           {
@@ -250,6 +316,9 @@
           "200": {
             "$ref": "#/components/responses/UserListSuccess"
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
@@ -263,11 +332,6 @@
         "summary": "超管创建用户",
         "description": "仅 super_admin 且具备 Settings.Users:create 权限；username 与 email 至少填写一个。",
         "operationId": "createUser",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -331,14 +395,12 @@
         "summary": "查询用户详情",
         "description": "要求 admin 或 super_admin 且具备 Settings.Users:view。已授权的详情返回完整 email/phone；不存在或已删除统一 404。",
         "operationId": "getManagedUser",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "responses": {
           "200": {
             "$ref": "#/components/responses/UserProfileSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
@@ -354,13 +416,8 @@
       "patch": {
         "tags": ["User"],
         "summary": "修改用户资料",
-        "description": "user/admin 只能修改自己；super_admin 可修改其他未删除用户。仅允许 nickname、avatar。传 null 可清空。",
+        "description": "本人可更新自己的资料；修改他人要求 super_admin 与 Settings.Users:edit。仅更新传入字段，规则与 PATCH /user/me 一致。",
         "operationId": "updateUser",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -401,14 +458,12 @@
         "summary": "软删除用户",
         "description": "仅 super_admin 可删除 user/admin；不能删除自己或 super_admin。",
         "operationId": "deleteUser",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "responses": {
           "200": {
             "$ref": "#/components/responses/UserDeletedSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
@@ -443,11 +498,6 @@
         "summary": "修改自己的密码",
         "description": "所有角色必须提供旧密码；成功后 sessionVersion 递增，当前账号所有旧 token 失效。",
         "operationId": "changeOwnPassword",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -502,14 +552,12 @@
         "summary": "超管强制下线",
         "description": "仅 super_admin 且具备 Settings.Users:edit；目标只能是 user/admin。保留目标原密码。",
         "operationId": "forceLogoutUser",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "responses": {
-          "200": {
+          "201": {
             "$ref": "#/components/responses/IdSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
@@ -544,11 +592,6 @@
         "summary": "超管变更用户角色",
         "description": "仅 super_admin 且具备 Settings.Users:edit。请求体是**完整角色集合**（不是增量），服务端排序去重后整体替换 user_roles。目标不能是自己或超管；roleKeys 只允许 admin/user（超管身份不能经接口授予）。集合无变化时不写审计。",
         "operationId": "changeUserRoles",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -587,67 +630,32 @@
         "summary": "分页查询审计记录（仅超管）",
         "description": "角色须为 super_admin **且**具备 Audit.Log:view，两者缺一不可。按 occurredAt 新→旧返回。审计行自包含：actorSnapshot / resourceSnapshot 是写入时刻的快照，不对当前用户表做 join。",
         "operationId": "listAuditLogs",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "page",
             "in": "query",
-            "required": false,
+            "description": "页码（从 1 起）",
             "schema": {
               "type": "integer",
               "minimum": 1,
+              "maximum": 9007199254740991,
               "default": 1
-            },
-            "description": "页码（从 1 起）"
+            }
           },
           {
             "name": "pageSize",
             "in": "query",
-            "required": false,
+            "description": "每页条数（上限 100，超出返回 400）",
             "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
               "default": 20
-            },
-            "description": "每页条数（上限 100，超出返回 400）"
-          },
-          {
-            "name": "action",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "resume.create",
-                "resume.delete",
-                "resume.set_default",
-                "user.create",
-                "user.delete",
-                "role.change"
-              ]
-            },
-            "description": "动作过滤；取值见共享层 AUDIT_ACTIONS"
-          },
-          {
-            "name": "actorId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            },
-            "description": "操作者用户 id"
+            }
           },
           {
             "name": "resourceType",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "string",
               "enum": ["resume", "user", "role"]
@@ -656,7 +664,6 @@
           {
             "name": "resourceId",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -664,24 +671,50 @@
             }
           },
           {
+            "name": "actorId",
+            "in": "query",
+            "description": "操作者用户 id",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "description": "动作过滤；取值见共享层 AUDIT_ACTIONS",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "resume.create",
+                "resume.delete",
+                "resume.set_default",
+                "resume.set_published",
+                "resume.set_indexing",
+                "user.create",
+                "user.delete",
+                "role.change"
+              ]
+            }
+          },
+          {
             "name": "from",
             "in": "query",
-            "required": false,
+            "description": "起始时间（含）",
             "schema": {
               "type": "string",
               "format": "date-time"
-            },
-            "description": "起始时间（含）"
+            }
           },
           {
             "name": "to",
             "in": "query",
-            "required": false,
+            "description": "结束时间（含）",
             "schema": {
               "type": "string",
               "format": "date-time"
-            },
-            "description": "结束时间（含）"
+            }
           }
         ],
         "responses": {
@@ -709,15 +742,37 @@
           "200": {
             "$ref": "#/components/responses/ResumeSummaryListSuccess"
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           }
         },
         "parameters": [
           {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
             "name": "q",
             "in": "query",
-            "required": false,
             "description": "按名称模糊搜索（不区分大小写）；空白视为未传",
             "schema": {
               "type": "string",
@@ -727,7 +782,6 @@
           {
             "name": "published",
             "in": "query",
-            "required": false,
             "description": "只看已发布（true）/ 只看未发布（false）；不传 = 全部",
             "schema": {
               "type": "string",
@@ -737,21 +791,21 @@
           {
             "name": "sort",
             "in": "query",
-            "required": false,
             "description": "排序字段；默认 updatedAt（草稿更新时间）",
             "schema": {
               "type": "string",
-              "enum": ["updatedAt", "createdAt", "name"]
+              "enum": ["updatedAt", "createdAt", "name"],
+              "default": "updatedAt"
             }
           },
           {
             "name": "order",
             "in": "query",
-            "required": false,
             "description": "排序方向；默认 desc",
             "schema": {
               "type": "string",
-              "enum": ["asc", "desc"]
+              "enum": ["asc", "desc"],
+              "default": "desc"
             }
           }
         ]
@@ -793,33 +847,23 @@
           "in": "path",
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
           }
         }
       ],
       "patch": {
         "tags": ["Resume"],
         "summary": "只更新展示配置（主题 / 版式 / 背景 / 显隐）",
-        "description": "整体替换 document.display，**不推进 revision** —— 内容是内容、外观是外观，两者用同一把乐观锁会让「一个人改正文、一个人调主题」互相 409。需要 Resume.Display:edit 且为本人简历。并发取 last-write-wins（主题是整体替换、无增量）。",
+        "description": "需要 Resume.Display:edit 及本人简历。整体保存 display，保留最新服务端 PDF 配置，正文 revision 不变；同一次读写间文档变化返回 409。",
         "operationId": "updateResumeDisplay",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": ["display"],
-                "properties": {
-                  "display": {
-                    "type": "object",
-                    "description": "展示配置整体（schema 见共享层 displaySchema）"
-                  }
-                }
+                "$ref": "#/components/schemas/ResumeDisplayUpdate"
               }
             }
           }
@@ -835,10 +879,27 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ResumeForbidden"
+            "description": "当前身份缺少 Resume.Display:edit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
+          },
+          "409": {
+            "description": "本次写入的并发条件未命中，重新读取后核对修改",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -850,7 +911,9 @@
           "in": "path",
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
           }
         }
       ],
@@ -859,14 +922,46 @@
         "summary": "设为默认展示（并取消其他默认）",
         "description": "返回**哪一份成了默认**。列表现在是分页的，返回「整份列表」既昂贵又语义含混（是第几页？），所以收敛成 `{ id }`；调用方重新拉取列表即可。",
         "operationId": "setDefaultResume",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/IdSuccess"
+            "description": "默认简历 ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": ["id"],
+                          "properties": {
+                            "id": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "简历 ID 不合规或目标尚未发布（Resume.Publish:required）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
@@ -887,41 +982,33 @@
           "in": "path",
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
           }
         }
       ],
       "patch": {
         "tags": ["Resume"],
         "summary": "发布 / 取消发布（幂等）",
-        "description": "发布后该简历才能被公开读接口读到；未发布一律 **404**（不是 403 —— 403 会泄露「存在但未发布」）。\n\n**不变量：默认 ⇒ 已发布。** 设为默认时若目标未发布，返回 `400` + `Resume.Publish:required`；取消发布若命中默认那份，会连带取消默认。由此产生一条用户可见的**操作顺序：先发布，再设默认**。\n\n幂等：重复发布不刷新首次发布时间。",
+        "description": "发布后访客可读取当前文档。取消发布同时清除该简历的默认标记并撤销其现有分享链接。重复发布保留首次发布时间。",
         "operationId": "setResumePublished",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["published"],
-                "properties": {
-                  "published": {
-                    "type": "boolean",
-                    "description": "true = 发布（写发布时间）；false = 取消发布（置 null）"
-                  }
-                }
+                "$ref": "#/components/schemas/ResumePublish"
+              },
+              "example": {
+                "published": true
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "操作成功；返回该简历的 id 与新的 publishedAt，便于前端就地更新",
+            "description": "发布状态，取消发布时 publishedAt 为 null",
             "content": {
               "application/json": {
                 "schema": {
@@ -937,11 +1024,14 @@
                           "required": ["id", "publishedAt"],
                           "properties": {
                             "id": {
-                              "type": "integer"
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
                             },
                             "publishedAt": {
-                              "type": ["string", "null"],
-                              "format": "date-time"
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
                             }
                           }
                         }
@@ -951,6 +1041,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
@@ -984,6 +1077,9 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/ResumeDraftSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
@@ -1033,7 +1129,7 @@
       "get": {
         "tags": ["Resume"],
         "summary": "公开读取「默认展示」的简历（首页 / 的数据源，匿名可读）",
-        "description": "作者标为「默认展示」（★）的那一份。尚未设置默认时返回 404 —— 刻意不隐式挑一份（否则\"展示哪一份\"不可预期）。",
+        "description": "仅查询服务端 RESUME_SITE_OWNER_ID 绑定作者的唯一已发布默认简历。未绑定、作者失效、没有默认或结果不唯一均返回 404。返回当前文档，发布开关未建立不可变快照。",
         "operationId": "getPublishedDefaultResume",
         "security": [],
         "responses": {
@@ -1062,12 +1158,15 @@
       "get": {
         "tags": ["Resume"],
         "summary": "公开读取指定 id 的简历（/resume/:id 的数据源，匿名可读）",
-        "description": "只按「账号是否仍然有效」过滤，不做所有权校验 —— 这正是公开的含义。\n\n⚠️ 本轮没有「已发布」字段：只要 id 已知，任何简历（含半成品）都能被读到。",
+        "description": "读取有效账号的指定已发布简历，使用当前草稿文档。未发布、作者失效或不存在均返回 404。indexable 控制收录意图。",
         "operationId": "getPublishedResume",
         "security": [],
         "responses": {
           "200": {
             "$ref": "#/components/responses/ResumeDraftSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
           },
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
@@ -1146,68 +1245,56 @@
     "/resume/pdf-preset": {
       "get": {
         "tags": ["Resume"],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "summary": "读取本人公共 PDF 预设",
         "operationId": "getResumePdfPreset",
         "responses": {
           "200": {
-            "description": "配置（未保存为 null）",
+            "description": "已保存配置或 null",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer",
-                      "enum": [200]
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
                     },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
+                    {
                       "type": "object",
-                      "required": ["config"],
                       "properties": {
-                        "config": {
-                          "allOf": [
-                            {
-                              "$ref": "#/components/schemas/ResumePdfConfig"
+                        "data": {
+                          "type": "object",
+                          "required": ["config"],
+                          "properties": {
+                            "config": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/ResumePdfConfig"
+                                },
+                                {
+                                  "type": "string",
+                                  "nullable": true,
+                                  "enum": [null]
+                                }
+                              ]
                             }
-                          ],
-                          "nullable": true
+                          }
                         }
                       }
                     }
-                  }
+                  ]
                 }
               }
             }
           },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
-          },
-          "404": {
-            "$ref": "#/components/responses/ResumeNotFound"
           }
         }
       },
       "patch": {
         "tags": ["Resume"],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "summary": "保存本人公共 PDF 预设（复制使用）",
         "operationId": "saveResumePdfPreset",
-        "description": "要求 Resume.Display:edit；expectedConfig 为此前保存值，初次为 null；并发变化返回409；不修改正文revision。预设剔除模块实例ID。",
+        "description": "本人须具备 Resume.Display:edit。expectedConfig 对比上次读取值（初次为 null）；并发状态变化返回 409，正文 revision 保持原值。保存为可复制的预设，清除配置中的模块实例 ID。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1220,34 +1307,38 @@
         },
         "responses": {
           "200": {
-            "description": "配置（未保存为 null）",
+            "description": "已保存配置或 null",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer",
-                      "enum": [200]
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
                     },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
+                    {
                       "type": "object",
-                      "required": ["config"],
                       "properties": {
-                        "config": {
-                          "allOf": [
-                            {
-                              "$ref": "#/components/schemas/ResumePdfConfig"
+                        "data": {
+                          "type": "object",
+                          "required": ["config"],
+                          "properties": {
+                            "config": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/ResumePdfConfig"
+                                },
+                                {
+                                  "type": "string",
+                                  "nullable": true,
+                                  "enum": [null]
+                                }
+                              ]
                             }
-                          ],
-                          "nullable": true
+                          }
                         }
                       }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -1259,10 +1350,14 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ResumeForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/ResumeNotFound"
+            "description": "当前身份缺少 Resume.Display:edit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "409": {
             "description": "配置或文档已变化，需重新读取",
@@ -1280,11 +1375,6 @@
     "/resume/{id}/pdf-config": {
       "get": {
         "tags": ["Resume"],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "id",
@@ -1301,34 +1391,38 @@
         "operationId": "getResumePdfConfig",
         "responses": {
           "200": {
-            "description": "配置（未保存为 null）",
+            "description": "已保存配置或 null",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer",
-                      "enum": [200]
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
                     },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
+                    {
                       "type": "object",
-                      "required": ["config"],
                       "properties": {
-                        "config": {
-                          "allOf": [
-                            {
-                              "$ref": "#/components/schemas/ResumePdfConfig"
+                        "data": {
+                          "type": "object",
+                          "required": ["config"],
+                          "properties": {
+                            "config": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/ResumePdfConfig"
+                                },
+                                {
+                                  "type": "string",
+                                  "nullable": true,
+                                  "enum": [null]
+                                }
+                              ]
                             }
-                          ],
-                          "nullable": true
+                          }
                         }
                       }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -1346,11 +1440,6 @@
       },
       "patch": {
         "tags": ["Resume"],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "id",
@@ -1365,7 +1454,7 @@
         ],
         "summary": "保存本人简历 PDF 配置",
         "operationId": "saveResumePdfConfig",
-        "description": "要求 Resume.Display:edit；expectedConfig 为此前保存值，初次为 null；并发变化返回409；不修改正文revision。预设剔除模块实例ID。",
+        "description": "本人须具备 Resume.Display:edit。expectedConfig 对比上次读取值（初次为 null）；并发状态变化返回 409，正文 revision 保持原值。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1378,34 +1467,38 @@
         },
         "responses": {
           "200": {
-            "description": "配置（未保存为 null）",
+            "description": "已保存配置或 null",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "integer",
-                      "enum": [200]
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
                     },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
+                    {
                       "type": "object",
-                      "required": ["config"],
                       "properties": {
-                        "config": {
-                          "allOf": [
-                            {
-                              "$ref": "#/components/schemas/ResumePdfConfig"
+                        "data": {
+                          "type": "object",
+                          "required": ["config"],
+                          "properties": {
+                            "config": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/ResumePdfConfig"
+                                },
+                                {
+                                  "type": "string",
+                                  "nullable": true,
+                                  "enum": [null]
+                                }
+                              ]
                             }
-                          ],
-                          "nullable": true
+                          }
                         }
                       }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -1417,7 +1510,14 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ResumeForbidden"
+            "description": "当前身份缺少 Resume.Display:edit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
@@ -1440,11 +1540,6 @@
         "tags": ["Resume"],
         "summary": "设置本人简历的搜索引擎收录意图",
         "description": "需要管理员角色及 Resume.Sections:edit。仅改 indexable，同事务审计，不改变正文 revision、发布、默认或分享；收录不代表公开访问权限。",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "id",
@@ -1452,7 +1547,8 @@
             "required": true,
             "schema": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 2147483647
             }
           }
         ],
@@ -1461,14 +1557,10 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["indexable"],
-                "properties": {
-                  "indexable": {
-                    "type": "boolean"
-                  }
-                }
+                "$ref": "#/components/schemas/ResumeIndexing"
+              },
+              "example": {
+                "indexable": false
               }
             }
           }
@@ -1517,6 +1609,564 @@
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
           }
+        },
+        "operationId": "setResumeIndexing"
+      }
+    },
+    "/resume/default": {
+      "get": {
+        "tags": ["Resume"],
+        "summary": "读取本人设为默认展示的简历草稿",
+        "description": "按登录身份读取当前默认草稿。尚无默认简历或草稿时返回 404。",
+        "operationId": "getMyDefaultResume",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ResumeDraftSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResumeNotFound"
+          }
+        }
+      }
+    },
+    "/resume/{id}/shares": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        }
+      ],
+      "post": {
+        "tags": ["Share"],
+        "summary": "给本人已发布简历创建分享链接",
+        "description": "today 取 UTC 当天末尾。其他值从当前时间计时。custom 时给 1–90 日。aiQuota 缺省或 null 为关闭。",
+        "operationId": "createResumeShare",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareCreate"
+              },
+              "examples": {
+                "standard": {
+                  "value": {
+                    "expiresIn": "3d",
+                    "allowPdf": true,
+                    "label": "示例投递"
+                  }
+                },
+                "custom": {
+                  "value": {
+                    "expiresIn": "custom",
+                    "customDays": 10,
+                    "allowPdf": false,
+                    "aiQuota": null
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/ShareLinkSuccess"
+          },
+          "400": {
+            "description": "输入无效或简历尚未发布（Resume.Publish:required）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResumeNotFound"
+          }
+        }
+      }
+    },
+    "/resume/{id}/shares/{shareId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        {
+          "name": "shareId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "delete": {
+        "tags": ["Share"],
+        "summary": "按简历和链接 ID 撤销本人分享",
+        "operationId": "revokeResumeShare",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ShareRevokedSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareNotFound"
+          }
+        }
+      }
+    },
+    "/share/{token}": {
+      "parameters": [
+        {
+          "name": "token",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ShareToken"
+          }
+        }
+      ],
+      "get": {
+        "tags": ["Share"],
+        "summary": "通过 token 读取当前公开简历",
+        "description": "匿名凭 token 访问。每 60 秒最多 60 次。链接在到期、撤销或简历不再公开时失效。",
+        "operationId": "readSharedResume",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "分享链接关联的已发布简历文档",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": ["draft"],
+                          "properties": {
+                            "draft": {
+                              "$ref": "#/components/schemas/ResumeDraft"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ShareThrottled"
+          }
+        }
+      }
+    },
+    "/share/{token}/pdf": {
+      "parameters": [
+        {
+          "name": "token",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ShareToken"
+          }
+        }
+      ],
+      "post": {
+        "tags": ["Share"],
+        "summary": "通过允许下载的分享链接获取 PDF",
+        "description": "匿名凭 token 访问，不需要正文摘要或业务请求体。每 60 秒最多 20 次。",
+        "operationId": "downloadSharedResumePdf",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "PDF 文件，直接下载",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "no-store"
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "attachment; filename=\"resume.pdf\""
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "nosniff"
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "403": {
+            "description": "链接关闭 PDF 下载，Share.Link:pdfForbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "code": 403,
+                  "data": null,
+                  "errorCode": "Share.Link:pdfForbidden",
+                  "message": "这条分享链接不允许下载 PDF",
+                  "timestamp": "2026-12-01T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareUnavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/ShareThrottled"
+          },
+          "503": {
+            "$ref": "#/components/responses/PdfUnavailable"
+          }
+        }
+      }
+    },
+    "/shares": {
+      "get": {
+        "tags": ["Share"],
+        "summary": "分页查询本人的分享链接",
+        "description": "按创建时间倒序，支持简历与链接状态筛选。已撤销优先于过期。",
+        "operationId": "listMyShares",
+        "responses": {
+          "200": {
+            "description": "本人分享链接分页结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ShareLinkPage"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["active", "expired", "revoked"]
+            }
+          },
+          {
+            "name": "resumeId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    "/shares/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": ["Share"],
+        "summary": "查看本人链接详情与访问统计",
+        "operationId": "getMyShare",
+        "responses": {
+          "200": {
+            "description": "分享详情、聚合统计及最近最多 20 条事件",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ShareLinkDetail"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareNotFound"
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Share"],
+        "summary": "更新本人链接的标签或备注",
+        "description": "至少更新一个字段。null 清空。有效期、下载权限及凭证需要创建新链接。",
+        "operationId": "updateMyShare",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareUpdate"
+              },
+              "example": {
+                "label": "示例投递",
+                "note": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ShareLinkSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareNotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Share"],
+        "summary": "按链接 ID 撤销本人分享",
+        "operationId": "revokeMyShare",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ShareRevokedSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareNotFound"
+          }
+        }
+      }
+    },
+    "/upload/files": {
+      "post": {
+        "tags": ["Upload"],
+        "summary": "上传一组文件",
+        "description": "使用 multipart 重复 files 字段提交。每个文件最多 5 MiB，单次 1–10 个。响应的 url 为 /static/upload 下的站内路径。提交为头像前与 API 的 origin 拼成 HTTP(S) 绝对地址。",
+        "operationId": "uploadFiles",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["files"],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary",
+                      "description": "每个 5 MiB 以内"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": ["avatar", "resume-import", "resume-asset"],
+                    "default": "resume-asset"
+                  }
+                }
+              },
+              "encoding": {
+                "files": {
+                  "contentType": "image/png, image/jpeg, application/pdf, text/markdown, application/msword, application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                  "style": "form",
+                  "explode": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "返回已保存文件及其站内路径",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/UploadedFile"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "code": 200,
+                  "data": [
+                    {
+                      "id": 3,
+                      "url": "/static/upload/avatar/2026/12/00000000-0000-4000-8000-000000000000.jpg",
+                      "name": "avatar.jpg",
+                      "size": 1423,
+                      "mime": "image/jpeg",
+                      "purpose": "avatar"
+                    }
+                  ],
+                  "message": "ok",
+                  "timestamp": "2026-12-01T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "目的、数量、文件类型、空文件或 multipart 字段不合规。业务校验错误为 Upload.File:invalid。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "code": 400,
+                  "data": null,
+                  "errorCode": "Upload.File:invalid",
+                  "message": "没有收到文件",
+                  "timestamp": "2026-12-01T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "413": {
+            "description": "单文件超出 multipart 文件大小限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -1538,187 +2188,7 @@
             "enum": ["published", "draft"]
           },
           "pdfConfig": {
-            "type": "object",
-            "properties": {
-              "version": {
-                "type": "number",
-                "enum": [1]
-              },
-              "sections": {
-                "type": "object",
-                "properties": {
-                  "mode": {
-                    "type": "string",
-                    "enum": ["followWeb", "independent"]
-                  },
-                  "order": {
-                    "maxItems": 30,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80,
-                      "pattern": "^[A-Za-z0-9_-]+$"
-                    }
-                  },
-                  "hidden": {
-                    "maxItems": 30,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80,
-                      "pattern": "^[A-Za-z0-9_-]+$"
-                    }
-                  }
-                },
-                "required": ["mode", "order", "hidden"],
-                "additionalProperties": false
-              },
-              "fields": {
-                "type": "object",
-                "properties": {
-                  "interests": {
-                    "type": "boolean"
-                  },
-                  "stats": {
-                    "type": "boolean"
-                  },
-                  "profileSummary": {
-                    "type": "boolean"
-                  },
-                  "sectionDescriptions": {
-                    "type": "boolean"
-                  },
-                  "overviews": {
-                    "type": "boolean"
-                  },
-                  "capabilitySummaries": {
-                    "type": "boolean"
-                  },
-                  "ratings": {
-                    "type": "boolean"
-                  },
-                  "footerNote": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "interests",
-                  "stats",
-                  "profileSummary",
-                  "sectionDescriptions",
-                  "overviews",
-                  "capabilitySummaries",
-                  "ratings",
-                  "footerNote"
-                ],
-                "additionalProperties": false
-              },
-              "page": {
-                "type": "object",
-                "properties": {
-                  "marginTop": {
-                    "type": "number",
-                    "minimum": 5,
-                    "maximum": 30
-                  },
-                  "marginRight": {
-                    "type": "number",
-                    "minimum": 5,
-                    "maximum": 30
-                  },
-                  "marginBottom": {
-                    "type": "number",
-                    "minimum": 5,
-                    "maximum": 30
-                  },
-                  "marginLeft": {
-                    "type": "number",
-                    "minimum": 5,
-                    "maximum": 30
-                  }
-                },
-                "required": ["marginTop", "marginRight", "marginBottom", "marginLeft"],
-                "additionalProperties": false
-              },
-              "typography": {
-                "type": "object",
-                "properties": {
-                  "fontSize": {
-                    "type": "number",
-                    "minimum": 10,
-                    "maximum": 16
-                  },
-                  "lineHeight": {
-                    "type": "number",
-                    "minimum": 1.2,
-                    "maximum": 2
-                  },
-                  "blockSpacing": {
-                    "type": "number",
-                    "minimum": 2,
-                    "maximum": 16
-                  },
-                  "primaryColor": {
-                    "type": "string",
-                    "pattern": "^#[0-9a-fA-F]{6}$"
-                  }
-                },
-                "required": ["fontSize", "lineHeight", "blockSpacing", "primaryColor"],
-                "additionalProperties": false
-              },
-              "header": {
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "text": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "align": {
-                    "type": "string",
-                    "enum": ["left", "center", "right"]
-                  },
-                  "hideFirstPage": {
-                    "type": "boolean"
-                  },
-                  "separator": {
-                    "type": "boolean"
-                  }
-                },
-                "required": ["enabled", "text", "align", "hideFirstPage", "separator"],
-                "additionalProperties": false
-              },
-              "footer": {
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "text": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "align": {
-                    "type": "string",
-                    "enum": ["left", "center", "right"]
-                  },
-                  "hideFirstPage": {
-                    "type": "boolean"
-                  },
-                  "separator": {
-                    "type": "boolean"
-                  }
-                },
-                "required": ["enabled", "text", "align", "hideFirstPage", "separator"],
-                "additionalProperties": false
-              }
-            },
-            "required": ["version", "sections", "fields", "page", "typography", "header", "footer"],
-            "additionalProperties": false
+            "$ref": "#/components/schemas/ResumePdfConfig"
           },
           "documentHash": {
             "type": "string",
@@ -1734,7 +2204,8 @@
         "properties": {
           "code": {
             "type": "integer",
-            "example": 200
+            "example": 200,
+            "enum": [200]
           },
           "data": {},
           "message": {
@@ -1760,7 +2231,9 @@
             "example": 400
           },
           "data": {
-            "type": "null"
+            "type": "string",
+            "nullable": true,
+            "enum": [null]
           },
           "message": {
             "type": "string"
@@ -1802,14 +2275,11 @@
       },
       "LoginRequest": {
         "type": "object",
-        "additionalProperties": false,
-        "required": ["account", "password"],
         "properties": {
           "account": {
             "type": "string",
             "minLength": 3,
-            "maxLength": 64,
-            "example": "super"
+            "maxLength": 64
           },
           "password": {
             "type": "string",
@@ -1817,7 +2287,9 @@
             "maxLength": 20,
             "format": "password"
           }
-        }
+        },
+        "required": ["account", "password"],
+        "additionalProperties": false
       },
       "AuthData": {
         "type": "object",
@@ -1867,27 +2339,12 @@
       },
       "CreateUserRequest": {
         "type": "object",
-        "additionalProperties": false,
-        "required": ["password"],
-        "anyOf": [
-          {
-            "required": ["username"]
-          },
-          {
-            "required": ["email"]
-          }
-        ],
         "properties": {
           "username": {
             "type": "string",
             "minLength": 3,
             "maxLength": 32,
             "pattern": "^[\\p{Script=Han}A-Za-z0-9_]+$"
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "maxLength": 64
           },
           "nickname": {
             "type": "string",
@@ -1900,21 +2357,37 @@
             "maxLength": 20,
             "format": "password"
           },
+          "email": {
+            "type": "string",
+            "maxLength": 64,
+            "format": "email"
+          },
           "avatar": {
             "type": "string",
+            "maxLength": 2048,
             "format": "uri",
-            "maxLength": 2048
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
           },
           "roleKey": {
+            "default": "user",
             "type": "string",
-            "enum": ["admin", "user"],
-            "default": "user"
+            "enum": ["admin", "user"]
           }
-        }
+        },
+        "required": ["password"],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": ["username"]
+          },
+          {
+            "required": ["email"]
+          }
+        ]
       },
       "UserProfile": {
         "type": "object",
-        "required": ["id", "username", "nickname", "email", "avatar", "createdAt", "updatedAt"],
+        "required": ["id", "username", "nickname", "email", "phone", "avatar", "createdAt", "updatedAt"],
         "properties": {
           "id": {
             "type": "string"
@@ -1929,7 +2402,6 @@
           },
           "email": {
             "type": "string",
-            "format": "email",
             "nullable": true
           },
           "phone": {
@@ -1978,23 +2450,45 @@
         }
       },
       "CreatedUser": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/UserProfile"
+        "type": "object",
+        "required": ["id", "username", "nickname", "email", "avatar", "createdAt", "updatedAt", "roles"],
+        "properties": {
+          "id": {
+            "type": "string"
           },
-          {
-            "type": "object",
-            "required": ["roles"],
-            "properties": {
-              "roles": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Role"
-                }
-              }
+          "username": {
+            "type": "string",
+            "nullable": true
+          },
+          "nickname": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true
+          },
+          "avatar": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
             }
           }
-        ]
+        }
       },
       "Role": {
         "type": "object",
@@ -2014,27 +2508,54 @@
       },
       "UpdateUserRequest": {
         "type": "object",
-        "additionalProperties": false,
-        "minProperties": 1,
         "properties": {
-          "nickname": {
+          "username": {
             "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[\\p{Script=Han}A-Za-z0-9_]+$"
+          },
+          "nickname": {
             "nullable": true,
+            "type": "string",
             "minLength": 2,
             "maxLength": 32
           },
-          "avatar": {
+          "email": {
             "type": "string",
+            "maxLength": 64,
+            "format": "email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\+?[0-9\\-\\s]{6,20}$"
+              },
+              {
+                "type": "string",
+                "enum": [""]
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "avatar": {
             "nullable": true,
+            "type": "string",
+            "maxLength": 2048,
             "format": "uri",
-            "maxLength": 2048
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
           }
-        }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
       },
       "ChangePasswordRequest": {
         "type": "object",
-        "additionalProperties": false,
-        "required": ["oldPassword", "newPassword"],
         "properties": {
           "oldPassword": {
             "type": "string",
@@ -2048,25 +2569,25 @@
             "maxLength": 20,
             "format": "password"
           }
-        }
+        },
+        "required": ["oldPassword", "newPassword"],
+        "additionalProperties": false
       },
       "ChangeUserRolesRequest": {
         "type": "object",
-        "description": "完整角色集合：重放同一请求是幂等的，服务端不需要从 diff 反推是增还是减。",
-        "additionalProperties": false,
-        "required": ["roleKeys"],
         "properties": {
           "roleKeys": {
-            "type": "array",
             "minItems": 1,
             "maxItems": 2,
-            "uniqueItems": true,
+            "type": "array",
             "items": {
               "type": "string",
               "enum": ["admin", "user"]
             }
           }
-        }
+        },
+        "required": ["roleKeys"],
+        "additionalProperties": false
       },
       "ChangedUserRoles": {
         "type": "object",
@@ -2098,13 +2619,15 @@
             "description": "操作者用户 id"
           },
           "actorSnapshot": {
-            "type": ["object", "null"],
+            "type": "object",
             "description": "操作者昵称快照（不含邮箱等 PII）",
             "properties": {
               "nickname": {
-                "type": ["string", "null"]
+                "type": "string",
+                "nullable": true
               }
-            }
+            },
+            "nullable": true
           },
           "actorRoleKeys": {
             "type": "array",
@@ -2119,6 +2642,8 @@
               "resume.create",
               "resume.delete",
               "resume.set_default",
+              "resume.set_published",
+              "resume.set_indexing",
               "user.create",
               "user.delete",
               "role.change"
@@ -2133,16 +2658,19 @@
             "description": "简历是整数、用户是 cuid —— 一律按字符串返回"
           },
           "resourceSnapshot": {
-            "type": ["object", "null"],
-            "description": "资源快照，形状按资源类型而异"
+            "type": "object",
+            "description": "资源快照，形状按资源类型而异",
+            "nullable": true
           },
           "metadata": {
-            "type": ["object", "null"],
-            "description": "动作特有信息，已过白名单裁剪；无可记内容时为 null"
+            "type": "object",
+            "description": "动作特有信息，已过白名单裁剪；无可记内容时为 null",
+            "nullable": true
           },
           "requestId": {
-            "type": ["string", "null"],
-            "description": "关联的请求 id（与访问日志对齐）"
+            "type": "string",
+            "description": "关联的请求 id（与访问日志对齐）",
+            "nullable": true
           },
           "occurredAt": {
             "type": "string",
@@ -2270,7 +2798,7 @@
                                     },
                                     {
                                       "type": "string",
-                                      "format": "uri"
+                                      "maxLength": 1024
                                     },
                                     {
                                       "type": "string",
@@ -2287,7 +2815,7 @@
                                     },
                                     {
                                       "type": "string",
-                                      "format": "uri"
+                                      "maxLength": 1024
                                     },
                                     {
                                       "type": "string",
@@ -2304,7 +2832,7 @@
                                     },
                                     {
                                       "type": "string",
-                                      "format": "uri"
+                                      "maxLength": 1024
                                     },
                                     {
                                       "type": "string",
@@ -2391,7 +2919,7 @@
                                   },
                                   "url": {
                                     "type": "string",
-                                    "format": "uri"
+                                    "maxLength": 1024
                                   },
                                   "icon": {
                                     "type": "string",
@@ -2448,7 +2976,7 @@
                                             },
                                             {
                                               "type": "string",
-                                              "format": "uri"
+                                              "maxLength": 1024
                                             },
                                             {
                                               "type": "string",
@@ -2459,7 +2987,7 @@
                                         },
                                         "href": {
                                           "type": "string",
-                                          "format": "uri"
+                                          "maxLength": 1024
                                         },
                                         "title": {
                                           "type": "string",
@@ -2528,7 +3056,7 @@
                                       },
                                       {
                                         "type": "string",
-                                        "format": "uri"
+                                        "maxLength": 1024
                                       },
                                       {
                                         "type": "string",
@@ -2699,12 +3227,14 @@
                                           },
                                           "start": {
                                             "type": "string",
-                                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                            "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                            "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                           },
                                           "end": {
                                             "nullable": true,
                                             "type": "string",
-                                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                            "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                            "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                           },
                                           "isCurrent": {
                                             "type": "boolean"
@@ -2808,12 +3338,14 @@
                                           },
                                           "start": {
                                             "type": "string",
-                                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                            "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                            "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                           },
                                           "end": {
                                             "nullable": true,
                                             "type": "string",
-                                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                            "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                            "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                           },
                                           "isCurrent": {
                                             "type": "boolean"
@@ -2963,12 +3495,14 @@
                                           },
                                           "start": {
                                             "type": "string",
-                                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                            "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                            "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                           },
                                           "end": {
                                             "nullable": true,
                                             "type": "string",
-                                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                            "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                            "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                           },
                                           "isCurrent": {
                                             "type": "boolean"
@@ -3154,7 +3688,7 @@
                                               },
                                               "url": {
                                                 "type": "string",
-                                                "format": "uri"
+                                                "maxLength": 1024
                                               }
                                             },
                                             "required": ["id", "label", "url"],
@@ -3443,12 +3977,14 @@
                                               },
                                               "start": {
                                                 "type": "string",
-                                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                               },
                                               "end": {
                                                 "nullable": true,
                                                 "type": "string",
-                                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                               },
                                               "isCurrent": {
                                                 "type": "boolean"
@@ -3731,7 +4267,7 @@
                       },
                       {
                         "type": "string",
-                        "format": "uri"
+                        "maxLength": 1024
                       },
                       {
                         "type": "string",
@@ -4021,7 +4557,7 @@
                           },
                           {
                             "type": "string",
-                            "format": "uri"
+                            "maxLength": 1024
                           },
                           {
                             "type": "string",
@@ -4070,12 +4606,10 @@
         },
         "required": ["schemaVersion", "content", "display"],
         "additionalProperties": false,
-        "description": "完整 V1 简历；UTF-8 JSON 不超过 100 KiB。ID 全局唯一，恰有一份 profile，order 完整无重复；显隐、栏位、能力组与图表维度引用必须有效。跨字段约束由运行时 Zod 进一步校验。"
+        "description": "完整 V1 简历，UTF-8 JSON 不超过 100 KiB。运行时校验实例 ID、模块顺序、各类引用及跨字段约束。"
       },
       "CreateResume": {
         "type": "object",
-        "additionalProperties": false,
-        "required": ["name", "locale", "document"],
         "properties": {
           "name": {
             "type": "string",
@@ -4091,12 +4625,12 @@
           "document": {
             "$ref": "#/components/schemas/ResumeDraftInput"
           }
-        }
+        },
+        "required": ["name", "locale", "document"],
+        "additionalProperties": false
       },
       "SaveResumeDraft": {
         "type": "object",
-        "additionalProperties": false,
-        "required": ["expectedRevision", "document"],
         "properties": {
           "expectedRevision": {
             "type": "integer",
@@ -4106,7 +4640,9 @@
           "document": {
             "$ref": "#/components/schemas/ResumeDocument"
           }
-        }
+        },
+        "required": ["expectedRevision", "document"],
+        "additionalProperties": false
       },
       "ResumeDraft": {
         "type": "object",
@@ -4221,7 +4757,7 @@
                                     },
                                     {
                                       "type": "string",
-                                      "format": "uri"
+                                      "maxLength": 1024
                                     },
                                     {
                                       "type": "string",
@@ -4238,7 +4774,7 @@
                                     },
                                     {
                                       "type": "string",
-                                      "format": "uri"
+                                      "maxLength": 1024
                                     },
                                     {
                                       "type": "string",
@@ -4255,7 +4791,7 @@
                                     },
                                     {
                                       "type": "string",
-                                      "format": "uri"
+                                      "maxLength": 1024
                                     },
                                     {
                                       "type": "string",
@@ -4341,7 +4877,7 @@
                                   },
                                   "url": {
                                     "type": "string",
-                                    "format": "uri"
+                                    "maxLength": 1024
                                   },
                                   "icon": {
                                     "type": "string",
@@ -4398,7 +4934,7 @@
                                             },
                                             {
                                               "type": "string",
-                                              "format": "uri"
+                                              "maxLength": 1024
                                             },
                                             {
                                               "type": "string",
@@ -4409,7 +4945,7 @@
                                         },
                                         "href": {
                                           "type": "string",
-                                          "format": "uri"
+                                          "maxLength": 1024
                                         },
                                         "title": {
                                           "type": "string",
@@ -4478,7 +5014,7 @@
                                       },
                                       {
                                         "type": "string",
-                                        "format": "uri"
+                                        "maxLength": 1024
                                       },
                                       {
                                         "type": "string",
@@ -4567,7 +5103,7 @@
                                         },
                                         {
                                           "type": "string",
-                                          "format": "uri"
+                                          "maxLength": 1024
                                         },
                                         {
                                           "type": "string",
@@ -4584,7 +5120,7 @@
                                         },
                                         {
                                           "type": "string",
-                                          "format": "uri"
+                                          "maxLength": 1024
                                         },
                                         {
                                           "type": "string",
@@ -4601,7 +5137,7 @@
                                         },
                                         {
                                           "type": "string",
-                                          "format": "uri"
+                                          "maxLength": 1024
                                         },
                                         {
                                           "type": "string",
@@ -4688,7 +5224,7 @@
                                       },
                                       "url": {
                                         "type": "string",
-                                        "format": "uri"
+                                        "maxLength": 1024
                                       },
                                       "icon": {
                                         "type": "string",
@@ -4745,7 +5281,7 @@
                                                 },
                                                 {
                                                   "type": "string",
-                                                  "format": "uri"
+                                                  "maxLength": 1024
                                                 },
                                                 {
                                                   "type": "string",
@@ -4756,7 +5292,7 @@
                                             },
                                             "href": {
                                               "type": "string",
-                                              "format": "uri"
+                                              "maxLength": 1024
                                             },
                                             "title": {
                                               "type": "string",
@@ -4825,7 +5361,7 @@
                                           },
                                           {
                                             "type": "string",
-                                            "format": "uri"
+                                            "maxLength": 1024
                                           },
                                           {
                                             "type": "string",
@@ -4996,12 +5532,14 @@
                                               },
                                               "start": {
                                                 "type": "string",
-                                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                               },
                                               "end": {
                                                 "nullable": true,
                                                 "type": "string",
-                                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                               },
                                               "isCurrent": {
                                                 "type": "boolean"
@@ -5105,12 +5643,14 @@
                                               },
                                               "start": {
                                                 "type": "string",
-                                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                               },
                                               "end": {
                                                 "nullable": true,
                                                 "type": "string",
-                                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                               },
                                               "isCurrent": {
                                                 "type": "boolean"
@@ -5260,12 +5800,14 @@
                                               },
                                               "start": {
                                                 "type": "string",
-                                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                               },
                                               "end": {
                                                 "nullable": true,
                                                 "type": "string",
-                                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                               },
                                               "isCurrent": {
                                                 "type": "boolean"
@@ -5451,7 +5993,7 @@
                                                   },
                                                   "url": {
                                                     "type": "string",
-                                                    "format": "uri"
+                                                    "maxLength": 1024
                                                   }
                                                 },
                                                 "required": ["id", "label", "url"],
@@ -5740,12 +6282,14 @@
                                                   },
                                                   "start": {
                                                     "type": "string",
-                                                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                    "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                                   },
                                                   "end": {
                                                     "nullable": true,
                                                     "type": "string",
-                                                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+                                                    "description": "有效日历日，ISO 8601 UTC 零点。运行时同时校验日期顺序与 isCurrent。"
                                                   },
                                                   "isCurrent": {
                                                     "type": "boolean"
@@ -6030,7 +6574,7 @@
                       },
                       {
                         "type": "string",
-                        "format": "uri"
+                        "maxLength": 1024
                       },
                       {
                         "type": "string",
@@ -6320,7 +6864,7 @@
                           },
                           {
                             "type": "string",
-                            "format": "uri"
+                            "maxLength": 1024
                           },
                           {
                             "type": "string",
@@ -6368,7 +6912,7 @@
         },
         "required": ["content"],
         "additionalProperties": false,
-        "description": "创建输入的稀疏文档：content.sections 至少 1 项且恰含一个 profile 模块，display 可整体省略；服务端补全缺失字段与六类空模块，并固定写入 schemaVersion=1（输入里的同名值被忽略）。该形状是完整文档的超集，旧客户端提交完整文档同样兼容。"
+        "description": "至少提供一个模块且恰有一个 profile。display 与 schemaVersion 可省略，服务端补齐空模块与默认字段。"
       },
       "ResumeSummary": {
         "type": "object",
@@ -6397,7 +6941,8 @@
             "maximum": 9007199254740991
           },
           "updatedAt": {
-            "type": "string"
+            "type": "string",
+            "format": "date-time"
           },
           "isDefault": {
             "type": "boolean"
@@ -6407,46 +6952,24 @@
           },
           "publishedAt": {
             "nullable": true,
-            "type": "string"
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": ["id", "name", "locale", "revision", "updatedAt", "isDefault", "indexable", "publishedAt"],
         "additionalProperties": false
       },
-      "ResumeSummaryPage": {
-        "type": "object",
-        "description": "服务端分页的统一形状：当前页 + 总数 + 生效的分页参数。",
-        "required": ["items", "total", "page", "pageSize"],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ResumeSummary"
-            }
-          },
-          "total": {
-            "type": "integer"
-          },
-          "page": {
-            "type": "integer"
-          },
-          "pageSize": {
-            "type": "integer"
-          }
-        }
-      },
       "RenameResume": {
         "type": "object",
-        "description": "只收 name：id / locale / document 各有各的接口，混进同一个 PATCH 会让改名变成一次隐式的整体覆盖。",
-        "additionalProperties": false,
-        "required": ["name"],
         "properties": {
           "name": {
             "type": "string",
             "minLength": 1,
             "maxLength": 80
           }
-        }
+        },
+        "required": ["name"],
+        "additionalProperties": false
       },
       "ResumeRenamed": {
         "type": "object",
@@ -6656,187 +7179,7 @@
         "type": "object",
         "properties": {
           "config": {
-            "type": "object",
-            "properties": {
-              "version": {
-                "type": "number",
-                "enum": [1]
-              },
-              "sections": {
-                "type": "object",
-                "properties": {
-                  "mode": {
-                    "type": "string",
-                    "enum": ["followWeb", "independent"]
-                  },
-                  "order": {
-                    "maxItems": 30,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80,
-                      "pattern": "^[A-Za-z0-9_-]+$"
-                    }
-                  },
-                  "hidden": {
-                    "maxItems": 30,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80,
-                      "pattern": "^[A-Za-z0-9_-]+$"
-                    }
-                  }
-                },
-                "required": ["mode", "order", "hidden"],
-                "additionalProperties": false
-              },
-              "fields": {
-                "type": "object",
-                "properties": {
-                  "interests": {
-                    "type": "boolean"
-                  },
-                  "stats": {
-                    "type": "boolean"
-                  },
-                  "profileSummary": {
-                    "type": "boolean"
-                  },
-                  "sectionDescriptions": {
-                    "type": "boolean"
-                  },
-                  "overviews": {
-                    "type": "boolean"
-                  },
-                  "capabilitySummaries": {
-                    "type": "boolean"
-                  },
-                  "ratings": {
-                    "type": "boolean"
-                  },
-                  "footerNote": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "interests",
-                  "stats",
-                  "profileSummary",
-                  "sectionDescriptions",
-                  "overviews",
-                  "capabilitySummaries",
-                  "ratings",
-                  "footerNote"
-                ],
-                "additionalProperties": false
-              },
-              "page": {
-                "type": "object",
-                "properties": {
-                  "marginTop": {
-                    "type": "number",
-                    "minimum": 5,
-                    "maximum": 30
-                  },
-                  "marginRight": {
-                    "type": "number",
-                    "minimum": 5,
-                    "maximum": 30
-                  },
-                  "marginBottom": {
-                    "type": "number",
-                    "minimum": 5,
-                    "maximum": 30
-                  },
-                  "marginLeft": {
-                    "type": "number",
-                    "minimum": 5,
-                    "maximum": 30
-                  }
-                },
-                "required": ["marginTop", "marginRight", "marginBottom", "marginLeft"],
-                "additionalProperties": false
-              },
-              "typography": {
-                "type": "object",
-                "properties": {
-                  "fontSize": {
-                    "type": "number",
-                    "minimum": 10,
-                    "maximum": 16
-                  },
-                  "lineHeight": {
-                    "type": "number",
-                    "minimum": 1.2,
-                    "maximum": 2
-                  },
-                  "blockSpacing": {
-                    "type": "number",
-                    "minimum": 2,
-                    "maximum": 16
-                  },
-                  "primaryColor": {
-                    "type": "string",
-                    "pattern": "^#[0-9a-fA-F]{6}$"
-                  }
-                },
-                "required": ["fontSize", "lineHeight", "blockSpacing", "primaryColor"],
-                "additionalProperties": false
-              },
-              "header": {
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "text": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "align": {
-                    "type": "string",
-                    "enum": ["left", "center", "right"]
-                  },
-                  "hideFirstPage": {
-                    "type": "boolean"
-                  },
-                  "separator": {
-                    "type": "boolean"
-                  }
-                },
-                "required": ["enabled", "text", "align", "hideFirstPage", "separator"],
-                "additionalProperties": false
-              },
-              "footer": {
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "text": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "align": {
-                    "type": "string",
-                    "enum": ["left", "center", "right"]
-                  },
-                  "hideFirstPage": {
-                    "type": "boolean"
-                  },
-                  "separator": {
-                    "type": "boolean"
-                  }
-                },
-                "required": ["enabled", "text", "align", "hideFirstPage", "separator"],
-                "additionalProperties": false
-              }
-            },
-            "required": ["version", "sections", "fields", "page", "typography", "header", "footer"],
-            "additionalProperties": false
+            "$ref": "#/components/schemas/ResumePdfConfig"
           },
           "expectedConfig": {
             "nullable": true,
@@ -7025,6 +7368,891 @@
         },
         "required": ["config", "expectedConfig"],
         "additionalProperties": false
+      },
+      "ResumeDisplayUpdate": {
+        "type": "object",
+        "required": ["display"],
+        "properties": {
+          "display": {
+            "$ref": "#/components/schemas/ResumeDisplay"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShareLinkSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "token",
+          "expiresAt",
+          "revokedAt",
+          "revokedReason",
+          "label",
+          "note",
+          "aiQuota",
+          "aiUsed",
+          "allowPdf",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "token": {
+            "$ref": "#/components/schemas/ShareToken"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "revokedReason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [null, "manual", "unpublished", "resume_deleted"]
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "aiQuota": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 200
+          },
+          "aiUsed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "allowPdf": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ShareRevoked": {
+        "type": "object",
+        "required": ["id", "revokedAt"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ShareLinkListItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ShareLinkSummary"
+          },
+          {
+            "type": "object",
+            "required": ["resumeId", "resumeName", "resumePublished", "lastAccessAt", "status", "expiresInDays"],
+            "properties": {
+              "resumeId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "resumeName": {
+                "type": "string"
+              },
+              "resumePublished": {
+                "type": "boolean"
+              },
+              "lastAccessAt": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "status": {
+                "type": "string",
+                "enum": ["active", "expired", "revoked"]
+              },
+              "expiresInDays": {
+                "type": "integer",
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "ShareLinkDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ShareLinkListItem"
+          },
+          {
+            "type": "object",
+            "required": ["stats", "totalEvents", "recentEvents"],
+            "properties": {
+              "stats": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "count"],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              },
+              "totalEvents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recentEvents": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "action", "revision", "createdAt"],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                },
+                "maxItems": 20
+              }
+            }
+          }
+        ]
+      },
+      "ShareLinkPage": {
+        "type": "object",
+        "required": ["items", "total", "page", "pageSize"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareLinkListItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "UploadedFile": {
+        "type": "object",
+        "required": ["id", "url", "name", "size", "mime", "purpose"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string",
+            "example": "/static/upload/avatar/2026/12/00000000-0000-4000-8000-000000000000.jpg"
+          },
+          "name": {
+            "type": "string",
+            "example": "avatar.jpg"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5242880
+          },
+          "mime": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": ["avatar", "resume-import", "resume-asset"]
+          }
+        }
+      },
+      "ResumeSummaryPage": {
+        "type": "object",
+        "required": ["items", "total", "page", "pageSize"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResumeSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "ResumeDisplay": {
+        "type": "object",
+        "properties": {
+          "pdf": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "number",
+                "enum": [1]
+              },
+              "sections": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["followWeb", "independent"]
+                  },
+                  "order": {
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    }
+                  },
+                  "hidden": {
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    }
+                  }
+                },
+                "required": ["mode", "order", "hidden"],
+                "additionalProperties": false
+              },
+              "fields": {
+                "type": "object",
+                "properties": {
+                  "interests": {
+                    "type": "boolean"
+                  },
+                  "stats": {
+                    "type": "boolean"
+                  },
+                  "profileSummary": {
+                    "type": "boolean"
+                  },
+                  "sectionDescriptions": {
+                    "type": "boolean"
+                  },
+                  "overviews": {
+                    "type": "boolean"
+                  },
+                  "capabilitySummaries": {
+                    "type": "boolean"
+                  },
+                  "ratings": {
+                    "type": "boolean"
+                  },
+                  "footerNote": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "interests",
+                  "stats",
+                  "profileSummary",
+                  "sectionDescriptions",
+                  "overviews",
+                  "capabilitySummaries",
+                  "ratings",
+                  "footerNote"
+                ],
+                "additionalProperties": false
+              },
+              "page": {
+                "type": "object",
+                "properties": {
+                  "marginTop": {
+                    "type": "number",
+                    "minimum": 5,
+                    "maximum": 30
+                  },
+                  "marginRight": {
+                    "type": "number",
+                    "minimum": 5,
+                    "maximum": 30
+                  },
+                  "marginBottom": {
+                    "type": "number",
+                    "minimum": 5,
+                    "maximum": 30
+                  },
+                  "marginLeft": {
+                    "type": "number",
+                    "minimum": 5,
+                    "maximum": 30
+                  }
+                },
+                "required": ["marginTop", "marginRight", "marginBottom", "marginLeft"],
+                "additionalProperties": false
+              },
+              "typography": {
+                "type": "object",
+                "properties": {
+                  "fontSize": {
+                    "type": "number",
+                    "minimum": 10,
+                    "maximum": 16
+                  },
+                  "lineHeight": {
+                    "type": "number",
+                    "minimum": 1.2,
+                    "maximum": 2
+                  },
+                  "blockSpacing": {
+                    "type": "number",
+                    "minimum": 2,
+                    "maximum": 16
+                  },
+                  "primaryColor": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                },
+                "required": ["fontSize", "lineHeight", "blockSpacing", "primaryColor"],
+                "additionalProperties": false
+              },
+              "header": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "align": {
+                    "type": "string",
+                    "enum": ["left", "center", "right"]
+                  },
+                  "hideFirstPage": {
+                    "type": "boolean"
+                  },
+                  "separator": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["enabled", "text", "align", "hideFirstPage", "separator"],
+                "additionalProperties": false
+              },
+              "footer": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "align": {
+                    "type": "string",
+                    "enum": ["left", "center", "right"]
+                  },
+                  "hideFirstPage": {
+                    "type": "boolean"
+                  },
+                  "separator": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["enabled", "text", "align", "hideFirstPage", "separator"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["version", "sections", "fields", "page", "typography", "header", "footer"],
+            "additionalProperties": false
+          },
+          "brand": {
+            "type": "object",
+            "properties": {
+              "logoText": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "logoUrl": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [""]
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^\\/(?!\\/)[A-Za-z0-9/_?&=.%#-]*$"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 500
+              }
+            },
+            "additionalProperties": false
+          },
+          "layout": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": ["single", "split", "threeColumn"]
+              },
+              "splitSide": {
+                "type": "string",
+                "enum": ["left", "right"]
+              },
+              "stickySide": {
+                "type": "boolean"
+              },
+              "sideWidth": {
+                "type": "string",
+                "enum": ["compact", "wide"]
+              }
+            },
+            "required": ["mode", "splitSide", "stickySide", "sideWidth"],
+            "additionalProperties": false
+          },
+          "sections": {
+            "type": "object",
+            "properties": {
+              "order": {
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "slot": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": ["side", "main", "rail"]
+                }
+              },
+              "hidden": {
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "overrides": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "capabilities": {
+                      "type": "object",
+                      "properties": {
+                        "view": {
+                          "type": "string",
+                          "enum": ["text", "bar", "radar"]
+                        },
+                        "dimensionIds": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100,
+                            "pattern": "^[A-Za-z0-9_-]+$"
+                          }
+                        },
+                        "previewItemCount": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 5
+                        }
+                      },
+                      "required": ["view", "dimensionIds", "previewItemCount"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["order", "slot", "hidden", "overrides"],
+            "additionalProperties": false
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "showPhone": {
+                "type": "boolean"
+              },
+              "showEmail": {
+                "type": "boolean"
+              },
+              "showLocation": {
+                "type": "boolean"
+              },
+              "showYears": {
+                "type": "boolean"
+              },
+              "showTechStack": {
+                "type": "boolean"
+              },
+              "showAchievements": {
+                "type": "boolean"
+              }
+            },
+            "required": ["showPhone", "showEmail", "showLocation", "showYears", "showTechStack", "showAchievements"],
+            "additionalProperties": false
+          },
+          "theme": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["light", "dark"]
+              },
+              "light": {
+                "type": "object",
+                "properties": {
+                  "primary": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "gradientFrom": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "gradientTo": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "surface": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "text": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "muted": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "border": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "chipBg": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "chipText": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                },
+                "required": [
+                  "primary",
+                  "gradientFrom",
+                  "gradientTo",
+                  "surface",
+                  "text",
+                  "muted",
+                  "border",
+                  "chipBg",
+                  "chipText"
+                ],
+                "additionalProperties": false
+              },
+              "dark": {
+                "type": "object",
+                "properties": {
+                  "primary": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "gradientFrom": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "gradientTo": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "surface": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "text": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "muted": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "border": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "chipBg": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "chipText": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                },
+                "required": [
+                  "primary",
+                  "gradientFrom",
+                  "gradientTo",
+                  "surface",
+                  "text",
+                  "muted",
+                  "border",
+                  "chipBg",
+                  "chipText"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["id", "label", "mode", "light", "dark"],
+            "additionalProperties": false
+          },
+          "background": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["plain", "texture", "image"]
+              },
+              "textureId": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "image": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [""]
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 1024
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 2048,
+                        "pattern": "^\\/(?!\\/)[A-Za-z0-9/_?&=.%#-]*$"
+                      }
+                    ]
+                  },
+                  "fit": {
+                    "type": "string",
+                    "enum": ["cover", "contain"]
+                  },
+                  "overlay": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "blur": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20
+                  }
+                },
+                "required": ["url", "fit", "overlay", "blur"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type", "textureId", "image"],
+            "additionalProperties": false
+          },
+          "style": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": ["minimal", "standard", "pro"]
+              }
+            },
+            "required": ["id"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["brand", "layout", "sections", "options", "theme", "background", "style"],
+        "additionalProperties": false
+      },
+      "ResumePublish": {
+        "type": "object",
+        "properties": {
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": ["published"],
+        "additionalProperties": false
+      },
+      "ResumeIndexing": {
+        "type": "object",
+        "properties": {
+          "indexable": {
+            "type": "boolean"
+          }
+        },
+        "required": ["indexable"],
+        "additionalProperties": false
+      },
+      "ShareCreate": {
+        "type": "object",
+        "properties": {
+          "expiresIn": {
+            "type": "string",
+            "enum": ["today", "3d", "7d", "30d", "custom"]
+          },
+          "customDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90
+          },
+          "aiQuota": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "allowPdf": {
+            "type": "boolean",
+            "default": true
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": ["expiresIn"],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "expiresIn": {
+                "enum": ["custom"]
+              }
+            },
+            "required": ["customDays"]
+          },
+          {
+            "properties": {
+              "expiresIn": {
+                "not": {
+                  "enum": ["custom"]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ShareUpdate": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 64
+          },
+          "note": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "ShareToken": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{16,64}$"
       }
     },
     "responses": {
@@ -7127,7 +8355,8 @@
               "code": 403,
               "data": null,
               "message": "当前账号无权查询用户",
-              "errorCode": "Users.User:viewForbidden"
+              "errorCode": "Users.User:viewForbidden",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7172,6 +8401,21 @@
                   }
                 }
               ]
+            },
+            "example": {
+              "code": 200,
+              "data": {
+                "id": "demo-user-id",
+                "username": "learner",
+                "nickname": "学习者",
+                "email": "learner@example.com",
+                "phone": null,
+                "avatar": "http://localhost:4049/static/upload/avatar/2026/12/00000000-0000-4000-8000-000000000000.jpg",
+                "createdAt": "2026-12-01T12:00:00.000Z",
+                "updatedAt": "2026-12-01T12:00:00.000Z"
+              },
+              "message": "ok",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7264,30 +8508,8 @@
           }
         }
       },
-      "ResumeSummaryPageSuccess": {
-        "description": "分页的简历概览列表",
-        "content": {
-          "application/json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/ApiSuccess"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/ResumeSummaryPage"
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        }
-      },
       "ResumeDisplaySuccess": {
-        "description": "已更新的展示配置",
+        "description": "保存后的完整展示配置",
         "content": {
           "application/json": {
             "schema": {
@@ -7300,9 +8522,10 @@
                   "properties": {
                     "data": {
                       "type": "object",
+                      "required": ["display"],
                       "properties": {
                         "display": {
-                          "type": "object"
+                          "$ref": "#/components/schemas/ResumeDisplay"
                         }
                       }
                     }
@@ -7324,7 +8547,8 @@
               "code": 400,
               "data": null,
               "message": "请求参数不合法",
-              "errorCode": "Common.Validation:failed"
+              "errorCode": "Common.Validation:failed",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7340,7 +8564,8 @@
               "code": 401,
               "data": null,
               "message": "账号或密码不正确",
-              "errorCode": "AUTH.Credentials:invalid"
+              "errorCode": "AUTH.Credentials:invalid",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7356,7 +8581,8 @@
               "code": 401,
               "data": null,
               "message": "未携带访问令牌",
-              "errorCode": "AUTH.Token:missing"
+              "errorCode": "AUTH.Token:missing",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7372,7 +8598,8 @@
               "code": 403,
               "data": null,
               "message": "没有权限",
-              "errorCode": "Users.User:updateForbidden"
+              "errorCode": "Users.User:updateForbidden",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7388,7 +8615,8 @@
               "code": 404,
               "data": null,
               "message": "用户不存在或已删除",
-              "errorCode": "Users.User:notFound"
+              "errorCode": "Users.User:notFound",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7404,7 +8632,8 @@
               "code": 409,
               "data": null,
               "message": "数据已存在，请检查唯一字段",
-              "errorCode": "Common.Conflict:unique"
+              "errorCode": "Common.Conflict:unique",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7420,7 +8649,8 @@
               "code": 409,
               "data": null,
               "message": "用户状态已变化，请刷新后重试",
-              "errorCode": "Common.Conflict:state"
+              "errorCode": "Common.Conflict:state",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7436,7 +8666,8 @@
               "code": 400,
               "data": null,
               "message": "旧密码不正确",
-              "errorCode": "Users.Password:invalid"
+              "errorCode": "Users.Password:invalid",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7474,7 +8705,8 @@
               "code": 403,
               "data": null,
               "errorCode": "Resume.Draft:editForbidden",
-              "message": "需 admin/super_admin 角色及 Resume.Sections:edit 权限"
+              "message": "需 admin/super_admin 角色及 Resume.Sections:edit 权限",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7490,7 +8722,8 @@
               "code": 404,
               "data": null,
               "errorCode": "Resume.Draft:notFound",
-              "message": "他人、已删除或不存在的简历统一返回 404"
+              "message": "他人、已删除或不存在的简历统一返回 404",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
@@ -7506,13 +8739,14 @@
               "code": 409,
               "data": null,
               "errorCode": "Resume.Draft:conflict",
-              "message": "revision 已变化；保留输入并备份后主动重新读取"
+              "message": "revision 已变化；保留输入并备份后主动重新读取",
+              "timestamp": "2026-12-01T12:00:00.000Z"
             }
           }
         }
       },
       "ResumeSummaryListSuccess": {
-        "description": "本人未删除的简历分页列表（支持筛选与排序，不含正文）",
+        "description": "本人简历分页，含概要与草稿更新时间",
         "content": {
           "application/json": {
             "schema": {
@@ -7524,25 +8758,7 @@
                   "type": "object",
                   "properties": {
                     "data": {
-                      "type": "object",
-                      "required": ["items", "total", "page", "pageSize"],
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/ResumeSummary"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "page": {
-                          "type": "integer"
-                        },
-                        "pageSize": {
-                          "type": "integer"
-                        }
-                      }
+                      "$ref": "#/components/schemas/ResumeSummaryPage"
                     }
                   }
                 }
@@ -7594,7 +8810,110 @@
             }
           }
         }
+      },
+      "ShareLinkSuccess": {
+        "description": "本人链接摘要",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ApiSuccess"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ShareLinkSummary"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ShareRevokedSuccess": {
+        "description": "撤销结果，已撤销时返回此前撤销时间",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ApiSuccess"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ShareRevoked"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ShareNotFound": {
+        "description": "分享记录不存在或归属不匹配（Share.Link:notFound）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "ShareUnavailable": {
+        "description": "链接不存在、已过期、已被撤销或简历未发布。errorCode 可能为 Share.Link:notFound、Share.Link:expired、Share.Link:revoked 或 Share.Link:unpublished。PDF 生成前简历被取消发布时也可能返回 Resume.Draft:notFound。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "code": 404,
+              "data": null,
+              "errorCode": "Share.Link:expired",
+              "message": "这条分享链接已过期",
+              "timestamp": "2026-12-01T12:00:00.000Z"
+            }
+          }
+        }
+      },
+      "ShareThrottled": {
+        "description": "访客请求达到限额，Share.Link:rateLimited",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "code": 429,
+              "data": null,
+              "errorCode": "Share.Link:rateLimited",
+              "message": "分享链接访问过于频繁",
+              "timestamp": "2026-12-01T12:00:00.000Z"
+            }
+          }
+        }
+      },
+      "PdfUnavailable": {
+        "description": "Chromium 不可用、繁忙或超时，可稍后重试",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
       }
     }
-  }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
 }
