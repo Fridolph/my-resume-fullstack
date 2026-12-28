@@ -59,6 +59,6 @@ Owner 补充的 [Proposal 展示版规划](16_简历Proposal展示版_规划.md)
 | 同类型模块实例与标题 | [#75](https://github.com/Fridolph/my-resume-fullstack/issues/75) | 先纠正展示寻址，覆盖公开/分享/admin/PDF；与 #64 的投影规则对齐 |
 | 完整能力与证据展示 | [#76](https://github.com/Fridolph/my-resume-fullstack/issues/76) | 依赖 #75，复用现有完整组件，评分可选 |
 | 分享访客 PDF 入口 | [#77](https://github.com/Fridolph/my-resume-fullstack/issues/77) | 与 #67 对齐授权语义，联合验证 #75/#76 的下载结果 |
-| Proposal 展示版 | [#78](https://github.com/Fridolph/my-resume-fullstack/issues/78) | 先需求/参考样本与模板边界确认，再分网页和 PDF 切片；不挤入 #62 |
+| Proposal 展示版 | [#78](https://github.com/Fridolph/my-resume-fullstack/issues/78) | [设计与实现切片](16_简历Proposal展示版_规划.md)；先验证本人草稿的招聘阅读路线，再按确认后的模板语义接入公开、分享和 PDF |
 
 #62 分支交付已完成；2026-12-04 本窗口转入 #63 第一片，Owner 已确认暂不支持清空已有邮箱，见 [DAO-054](../../dao/tasks/DAO-054-本人资料按变更保存.md)。#75/#76 可在进入新模板前逐项完成，#77 在分享/PDF 链路完善时承接；新增任务不意味着本轮同时实现。
