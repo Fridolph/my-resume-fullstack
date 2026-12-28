@@ -72,8 +72,17 @@ watch(open, value => {
 })
 </script>
 <template>
-  <UButton label="PDF 配置" icon="i-lucide-settings-2" color="neutral" variant="outline" @click="open = true" />
-  <span v-if="dirty" class="text-xs text-warning">{{ invalid ? '配置无效' : '配置未保存（可临时导出）' }}</span>
+  <UButton
+    label="PDF 配置"
+    icon="i-lucide-settings-2"
+    color="neutral"
+    variant="outline"
+    class="shrink-0 max-md:min-h-11 max-xs:px-2"
+    @click="open = true"
+  />
+  <span v-if="dirty" class="text-xs text-warning max-md:col-span-3 max-md:row-start-2">{{
+    invalid ? '配置无效' : '配置未保存（可临时导出）'
+  }}</span>
   <USlideover v-model:open="open" title="PDF 配置" :description="description">
     <template #body>
       <div class="space-y-4">

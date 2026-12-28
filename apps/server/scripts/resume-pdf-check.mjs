@@ -107,6 +107,40 @@ try {
   })
   assert.ok(bytes.subarray(0, 5).toString() === '%PDF-')
   await page.screenshot({ path: new URL('first-page.png', output).pathname })
+
+  await page.goto('about:blank')
+  await page.emulateMedia({ media: 'screen' })
+  await page.evaluate(html => {
+    for (const id of ['delayed-layout', 'missing-layout']) {
+      const iframe = document.createElement('iframe')
+      iframe.id = id
+      iframe.hidden = true
+      iframe.setAttribute('sandbox', 'allow-scripts allow-modals')
+      iframe.srcdoc = html
+      document.body.append(iframe)
+    }
+  }, createResumePdfHtml(doc))
+  const delayed = page.frameLocator('#delayed-layout')
+  const pendingPage = delayed.locator('.page-content').first()
+  await pendingPage.waitFor({ state: 'attached' })
+  assert.equal(await pendingPage.evaluate(content => content.clientHeight), 0)
+  assert.equal(await delayed.locator('body').getAttribute('data-ready'), 'false')
+  await page.locator('#delayed-layout').evaluate(iframe => {
+    iframe.hidden = false
+  })
+  await delayed.locator('body[data-ready="true"]').waitFor()
+  const pages = await delayed.locator('.page-content').evaluateAll(contents => ({
+    pages: contents.length,
+    text: contents.map(content => content.textContent).join(''),
+    overflow: contents.map(content => content.scrollHeight - content.clientHeight),
+  }))
+  assert.equal(pages.pages, screen.pages)
+  assert.equal(pages.text, screen.text)
+  assert.deepEqual(pages.overflow, screen.overflow)
+  const missing = page.frameLocator('#missing-layout')
+  await missing.getByText('分页失败，请重新加载后重试', { exact: true }).waitFor({ state: 'attached', timeout: 7_000 })
+  assert.equal(await missing.locator('body').getAttribute('data-ready'), 'false')
+
   doc.display.sections.hidden = doc.content.sections.map(x => x.id)
   const empty = await load(doc, 'print')
   assert.equal(empty.pages, 1)
@@ -114,7 +148,7 @@ try {
   assert.equal(requests, 0)
   assert.ok(resumePdfBlocks(doc).length === 0)
   console.log(
-    `Chromium 验证通过：${screen.pages} 页；正文逐字一致；屏幕/打印页数一致；无溢出、孤标题、空白页或网络请求。产物：${output.pathname}`,
+    `Chromium 验证通过：${screen.pages} 页；屏幕/打印/延迟布局一致；无布局时明确失败；无溢出、孤标题、空白页或网络请求。产物：${output.pathname}`,
   )
 } finally {
   await browser.close()

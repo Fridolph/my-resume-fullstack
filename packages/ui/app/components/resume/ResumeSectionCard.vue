@@ -78,7 +78,7 @@ const header = computed(() => HEADER_STYLE[props.variant])
         }"
       />
       <UIcon :name="section.icon" class="resume-accent size-4 shrink-0" />
-      <h2 class="resume-title font-semibold tracking-tight" :class="header.titleClass">
+      <h2 class="resume-title font-semibold tracking-tight wrap-anywhere" :class="header.titleClass">
         {{ section.label }}
       </h2>
       <!-- pro：标题右侧渐隐细线，把标题行与内容拉出层级 -->
@@ -93,7 +93,7 @@ const header = computed(() => HEADER_STYLE[props.variant])
          独立于标题行之外渲染：它是「这个模块在讲什么」的一句话，属正文层级而不是标题的一部分；
          预设模块的 `description` 通常是空的，因此这里只在有值时占位。 -->
     <p v-if="section.description" class="resume-muted mb-3 text-xs leading-5">{{ section.description }}</p>
-    <div class="resume-text space-y-3 text-sm leading-6">
+    <div class="resume-text space-y-4 text-sm leading-6 sm:space-y-3">
       <slot />
     </div>
   </section>

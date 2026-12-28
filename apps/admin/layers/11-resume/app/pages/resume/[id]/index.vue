@@ -35,13 +35,13 @@ const loadMessage = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <header class="flex flex-wrap items-center justify-between gap-4">
+  <div class="space-y-4 px-4 py-3 sm:space-y-6 sm:p-0">
+    <header class="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
       <p class="max-w-2xl text-sm leading-6 text-muted">
         这是这份简历当前内容的只读预览（与公开站同一套渲染）。要修改内容，进编辑页。
       </p>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <UButton to="/resume" color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="返回列表" />
         <UButton :to="`/resume/${resumeId}/edit`" icon="i-lucide-pencil" label="编辑" />
         <!-- PDF 预览：管理侧能打所有简历（含未发布草稿） -->
@@ -71,7 +71,7 @@ const loadMessage = computed(() => {
     </template>
 
     <template v-else-if="draft">
-      <UCard :ui="{ body: 'p-4 sm:p-5' }">
+      <UCard :ui="{ body: 'p-0 sm:p-5' }">
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">

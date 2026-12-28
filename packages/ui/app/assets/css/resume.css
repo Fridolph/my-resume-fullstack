@@ -45,6 +45,41 @@
   --resume-title-size: 0.875rem;
 }
 
+/* 卡片盒模型独立于宿主的 CSS layer 导入顺序，确保两端和分享页都保留内边距。 */
+.resume-card {
+  border: 1px solid var(--resume-border);
+  border-radius: var(--resume-card-radius);
+  padding: var(--resume-card-padding);
+  background: var(--resume-card-bg);
+  box-shadow: var(--resume-card-shadow);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.24s ease,
+    border-color 0.2s ease;
+}
+
+@media (width < 576px) {
+  .resume-card {
+    padding: min(1rem, var(--resume-card-padding));
+  }
+}
+
+/* hover 动效只给 standard / pro，且只在真有 hover 能力的设备上启用 */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .resume-card[data-style='standard']:hover,
+  .resume-card[data-style='pro']:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--resume-primary) 45%, transparent);
+    box-shadow: var(--resume-card-shadow-hover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resume-card {
+    transition: none;
+  }
+}
+
 @layer components {
   /* ── 文字色：替代组件里大量 `:style="{ color: 'var(--resume-…)' }"` ── */
   .resume-text {
@@ -57,29 +92,6 @@
 
   .resume-accent {
     color: var(--resume-primary);
-  }
-
-  /* ── 卡片外壳：区块外壳与 hero 共用 ── */
-  .resume-card {
-    border: 1px solid var(--resume-border);
-    border-radius: var(--resume-card-radius);
-    padding: var(--resume-card-padding);
-    background: var(--resume-card-bg);
-    box-shadow: var(--resume-card-shadow);
-    transition:
-      transform 0.2s ease,
-      box-shadow 0.24s ease,
-      border-color 0.2s ease;
-  }
-
-  /* hover 动效只给 standard，且只在真有 hover 能力的设备上启用 */
-  @media (hover: hover) {
-    .resume-card[data-style='standard']:hover,
-    .resume-card[data-style='pro']:hover {
-      transform: translateY(-2px);
-      border-color: color-mix(in srgb, var(--resume-primary) 45%, transparent);
-      box-shadow: var(--resume-card-shadow-hover);
-    }
   }
 
   /* ── 区块小标题：与旧站 `.web-eyebrow` 一致 ── */
@@ -281,16 +293,5 @@
 
   .resume-drag-chosen {
     box-shadow: 0 12px 28px color-mix(in srgb, var(--resume-primary) 18%, transparent);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .resume-card {
-      transition: none;
-    }
-
-    .resume-card[data-style='standard']:hover,
-    .resume-card[data-style='pro']:hover {
-      transform: none;
-    }
   }
 }

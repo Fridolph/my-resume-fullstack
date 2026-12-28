@@ -53,9 +53,9 @@ function summaryOfId(id: string) {
   >
     <ResumeBackgroundLayer :background="config.background" :dark="config.theme.mode === 'dark'" />
 
-    <div class="content-max relative grid grid-cols-1 gap-6 px-4 py-8 sm:px-6" :class="gridClass">
+    <div class="content-max relative grid grid-cols-1 gap-4 py-3 sm:gap-6 sm:px-6 sm:py-8" :class="gridClass">
       <template v-for="slot in SLOT_ORDER" :key="slot">
-        <div v-if="showsSlot(slot)" class="space-y-6" :class="columnClass(slot)">
+        <div v-if="showsSlot(slot)" class="min-w-0 space-y-4 sm:space-y-6" :class="columnClass(slot)">
           <component
             :is="resumeSectionComponents[summaryOfId(id)?.key ?? 'profile']"
             v-for="id in columns[slot]"

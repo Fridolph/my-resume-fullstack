@@ -8,8 +8,8 @@ defineProps<ResumeSectionProps>()
 
 <template>
   <ResumeSectionCard :section="section" :variant="variant">
-    <article v-for="item in content.projects" :key="item.name" class="space-y-2">
-      <header class="flex flex-wrap items-baseline justify-between gap-2">
+    <article v-for="item in content.projects" :key="item.name" class="min-w-0 space-y-2 wrap-anywhere">
+      <header class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 sm:gap-2">
         <p class="resume-text font-medium">
           {{ item.name }}
           <span class="resume-muted text-xs font-normal">· {{ item.role }}</span>
@@ -23,7 +23,7 @@ defineProps<ResumeSectionProps>()
         <span
           v-for="feature in item.features"
           :key="feature"
-          class="rounded px-2 py-0.5 text-xs"
+          class="max-w-full rounded px-2 py-1 text-xs leading-relaxed sm:py-0.5 sm:leading-4"
           :style="{ background: 'var(--resume-chip-bg)', color: 'var(--resume-chip-text)' }"
         >
           {{ feature }}
@@ -39,7 +39,7 @@ defineProps<ResumeSectionProps>()
         <span
           v-for="tech in item.tech"
           :key="tech"
-          class="rounded px-2 py-0.5 text-xs"
+          class="max-w-full rounded px-2 py-0.5 text-xs"
           :style="{ background: 'var(--resume-chip-bg)', color: 'var(--resume-chip-text)' }"
         >
           {{ tech }}

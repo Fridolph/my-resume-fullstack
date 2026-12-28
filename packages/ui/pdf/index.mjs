@@ -184,6 +184,7 @@ export const RESUME_PDF_CSS = `
 
 /**
  * 在隔离纸面 document 内测量、分页。不移动 Vue 节点。
+ * iframe 可能在父页面布局完成前执行脚本，此时须等首张纸面具备尺寸再开始计算。
  * 超长条目先按子块拆，超长段落按 DOM Range 拆并保留 inline marks/链接。
  * 有界迭代；失败显示错误并保持 ready=false，绝不裁切内容冒充成功。
  */
@@ -321,6 +322,12 @@ export async function paginateResumePdf(doc, author = '', config) {
     }
   }
   newPage()
+  const view = doc.defaultView
+  const layoutDeadline = view.performance.now() + 3_000
+  while (current.clientWidth <= 0 || current.clientHeight <= 0) {
+    if (view.performance.now() >= layoutDeadline) throw new Error('纸面尺寸不可测量')
+    await new Promise(resolve => view.setTimeout(resolve, 32))
+  }
   for (const sourceNode of source.children) add(sourceNode.cloneNode(true))
   if (!source.children.length) {
     const empty = doc.createElement('p')

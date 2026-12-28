@@ -142,18 +142,22 @@ onBeforeUnmount(() => {
 <template>
   <div class="resume-pdf-workspace min-h-dvh bg-muted text-default">
     <header
-      class="resume-pdf-controls sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-default bg-default px-4 py-3"
+      class="resume-pdf-controls sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border-b border-default bg-default px-4 py-2 md:flex md:items-center md:py-3"
     >
-      <div class="flex items-center gap-3">
+      <div
+        class="flex min-w-0 items-start gap-2 md:items-center md:gap-3 max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11"
+      >
         <MyBackButton :to="backTo" label="返回简历" />
-        <div>
-          <h1 class="text-sm font-semibold">{{ name || '简历' }} · PDF 预览</h1>
+        <div class="min-w-0 self-center">
+          <h1 class="text-sm font-semibold wrap-anywhere">{{ name || '简历' }} · PDF 预览</h1>
           <p class="mt-1 text-xs text-muted" aria-live="polite">
-            A4 · {{ ready ? `共 ${pages} 页` : '正在分页…' }} · 按模块排序与显隐
+            A4 · {{ ready ? `共 ${pages} 页` : '正在分页…' }}<span class="hidden md:inline"> · 按模块排序与显隐</span>
           </p>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div
+        class="order-3 col-span-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 md:order-none md:ms-auto md:flex md:flex-wrap md:justify-end"
+      >
         <ResumePdfSettings
           :document="document"
           :adapter="settingsAdapter"
@@ -161,23 +165,31 @@ onBeforeUnmount(() => {
           @change="pdfConfig = $event"
           @invalid="configInvalid = $event"
         />
-        <USelect v-model="zoom" :items="zoomOptions" aria-label="缩放" class="w-32" />
+        <USelect
+          v-model="zoom"
+          :items="zoomOptions"
+          aria-label="缩放"
+          class="min-w-0 md:w-32 max-md:min-h-11 max-xs:ps-2 max-xs:pe-7"
+          :ui="{ trailing: 'max-xs:pe-2', trailingIcon: 'max-xs:size-4' }"
+        />
         <UButton
           color="neutral"
           variant="outline"
           icon="i-lucide-printer"
           label="打印"
+          class="shrink-0 max-md:min-h-11 max-xs:px-2"
           :disabled="!ready || configInvalid"
           @click="frame?.contentWindow?.postMessage({ type: 'resume-pdf-print' }, '*')"
         />
-        <UButton
-          icon="i-lucide-download"
-          label="下载 PDF"
-          :loading="downloading"
-          :disabled="!ready || downloading || configInvalid"
-          @click="download"
-        />
       </div>
+      <UButton
+        icon="i-lucide-download"
+        label="下载 PDF"
+        class="shrink-0 max-md:min-h-11"
+        :loading="downloading"
+        :disabled="!ready || downloading || configInvalid"
+        @click="download"
+      />
     </header>
     <div
       v-if="previewError || downloadError"
