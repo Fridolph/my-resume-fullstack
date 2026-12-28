@@ -34,6 +34,14 @@ export function createShareApi() {
      */
     read: (token: string) =>
       $api<{ draft: ResumeDraftResponse }>(`/share/${encodeURIComponent(token)}`, { silent: true, retry: 0 }),
+    downloadPdf: (token: string, signal: AbortSignal) =>
+      $api<Blob>(`/share/${encodeURIComponent(token)}/pdf`, {
+        method: 'POST',
+        responseType: 'blob',
+        signal,
+        silent: true,
+        retry: 0,
+      }),
     create: (
       resumeId: number,
       input: { expiresIn: ShareExpiryOption; customDays?: number; aiQuota?: number | null; allowPdf?: boolean },

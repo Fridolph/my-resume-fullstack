@@ -38,25 +38,33 @@ const FAILURE_MESSAGES: Record<string, string> = {
 const { data, status, refresh } = await useAsyncData(
   () => `share-link-${token.value}`,
   async () => {
-    if (!token.value) {
-      return { ok: false as const, code: 'Share.Link:notFound' }
+    const requestedToken = token.value
+    if (!requestedToken) {
+      return { ok: false as const, token: requestedToken, code: 'Share.Link:notFound' }
     }
     try {
-      return { ok: true as const, payload: await shareApi.read(token.value) }
+      return { ok: true as const, token: requestedToken, payload: await shareApi.read(requestedToken) }
     } catch (problem) {
       const error = normalizeApiError(problem)
       if (error.code === 404 || error.code === 400) {
-        return { ok: false as const, code: error.errorCode ?? 'Share.Link:notFound' }
+        return { ok: false as const, token: requestedToken, code: error.errorCode ?? 'Share.Link:notFound' }
       }
-      return { ok: false as const, code: 'service-unavailable' }
+      return { ok: false as const, token: requestedToken, code: 'service-unavailable' }
     }
   },
-  { watch: [token] },
 )
 
-const failureCode = computed(() => (data.value && !data.value.ok ? data.value.code : null))
+const downloadRequest = shallowRef<AbortController | null>(null)
+const downloadProblem = shallowRef<{ message: string; retryable: boolean } | null>(null)
+const rejectedLinkCode = shallowRef<string | null>(null)
+const currentResult = computed(() => (data.value?.token === token.value ? data.value : null))
+const failureCode = computed(
+  () => rejectedLinkCode.value ?? (currentResult.value && !currentResult.value.ok ? currentResult.value.code : null),
+)
 /** `payload` 是 `{ draft }` —— `$api` 只解包外层 `{ code, data }`，`draft` 还在里面 */
-const document = computed(() => (data.value?.ok ? data.value.payload.draft.document : null))
+const document = computed(() =>
+  !rejectedLinkCode.value && currentResult.value?.ok ? currentResult.value.payload.draft.document : null,
+)
 
 /**
  * ⚠️ 判断"有没有文档"必须用 `Boolean(...)`，**不能写 `!== null`**。
@@ -67,6 +75,67 @@ const document = computed(() => (data.value?.ok ? data.value.payload.draft.docum
  * 2026-10-22 实际踩过：页面 200、控制台无报错、整页什么都没有。
  */
 const hasDocument = computed(() => Boolean(document.value))
+
+watch(
+  token,
+  () => {
+    downloadRequest.value?.abort()
+    downloadRequest.value = null
+    downloadProblem.value = null
+    rejectedLinkCode.value = null
+  },
+  { flush: 'sync' },
+)
+onBeforeUnmount(() => downloadRequest.value?.abort())
+
+async function downloadPdf() {
+  if (
+    !hasDocument.value ||
+    status.value !== 'success' ||
+    downloadRequest.value ||
+    downloadProblem.value?.retryable === false
+  )
+    return
+
+  const requestedToken = token.value
+  const controller = new AbortController()
+  downloadRequest.value = controller
+  downloadProblem.value = null
+  try {
+    const blob = await shareApi.downloadPdf(requestedToken, controller.signal)
+    if (controller.signal.aborted || requestedToken !== token.value) return
+    if (!(blob instanceof Blob) || !blob.type.startsWith('application/pdf') || !blob.size) {
+      downloadProblem.value = { message: '未收到有效的 PDF，请重试。', retryable: true }
+      return
+    }
+    const href = URL.createObjectURL(blob)
+    try {
+      const anchor = window.document.createElement('a')
+      anchor.href = href
+      anchor.download = 'resume.pdf'
+      anchor.click()
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(href), 30_000)
+    }
+  } catch (problem) {
+    if (controller.signal.aborted || requestedToken !== token.value) return
+    const error = normalizeApiError(problem)
+    if (error.code === 400 || error.code === 404) {
+      rejectedLinkCode.value = error.errorCode ?? 'Share.Link:notFound'
+    } else if (error.code === 403) {
+      downloadProblem.value = { message: '作者未开放此链接的 PDF 下载权限。', retryable: false }
+    } else {
+      const message = error.isNetworkError
+        ? '网络连接异常，请检查连接后重试。'
+        : error.code === 429
+          ? '下载请求过于频繁，请稍等片刻后重试。'
+          : '暂时无法生成 PDF，请稍后重试。'
+      downloadProblem.value = { message, retryable: true }
+    }
+  } finally {
+    if (downloadRequest.value === controller) downloadRequest.value = null
+  }
+}
 
 // 未取到文档 ⇒ 404（与公开页同一套口径：不存在的资源就该是 404，而不是 200 空态）
 const unavailable = computed(() => failureCode.value === 'service-unavailable')
@@ -123,7 +192,26 @@ useSeoMeta({ title: () => pageTitle.value })
     :resume-id="null"
     :empty-reason="null"
     :loading="status === 'pending'"
-  />
+  >
+    <template #before-content>
+      <div class="content-max flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
+        <p v-if="downloadProblem" role="alert" class="text-sm text-error">
+          {{ downloadProblem.message }}
+        </p>
+        <UButton
+          v-if="downloadProblem?.retryable !== false"
+          icon="i-lucide-download"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          :label="downloadRequest ? '正在生成 PDF…' : downloadProblem ? '重试下载' : '下载 PDF'"
+          :loading="Boolean(downloadRequest)"
+          :disabled="status !== 'success'"
+          @click="downloadPdf"
+        />
+      </div>
+    </template>
+  </ResumePublicShell>
 
   <!-- 失效路径：说清是哪种失效 —— 比统一"不存在"更友好，且不含简历内容 -->
   <main v-else class="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-3 px-4 text-center">

@@ -491,6 +491,7 @@ useHead({
     </div>
 
     <template v-if="document && content">
+      <slot name="before-content" />
       <ResumePublicView
         :document="document"
         :config="displayConfig"
