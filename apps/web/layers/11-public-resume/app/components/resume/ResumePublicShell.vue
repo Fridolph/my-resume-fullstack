@@ -39,6 +39,10 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ retry: [] }>()
+defineSlots<{
+  'after-display-settings'?: () => unknown
+  'before-content'?: () => unknown
+}>()
 
 /** 展示设置抽屉：只有拿到文档时才有内容可展示 */
 const displayOpen = ref(false)
@@ -471,7 +475,11 @@ useHead({
       @display="displayOpen = true"
       @update:edit-mode="changeEditMode"
       @reset="resetDisplay"
-    />
+    >
+      <template #after-display-settings>
+        <slot name="after-display-settings" />
+      </template>
+    </ResumePublicHeader>
 
     <div
       v-if="contentSaveError"

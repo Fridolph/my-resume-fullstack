@@ -28,6 +28,7 @@ withDefaults(
 )
 
 const emit = defineEmits<{ display: []; 'update:editMode': [value: boolean]; reset: [] }>()
+defineSlots<{ 'after-display-settings'?: () => unknown }>()
 
 const { canViewDisplay, canUseAiChat } = usePermission()
 </script>
@@ -62,6 +63,7 @@ const { canViewDisplay, canUseAiChat } = usePermission()
           label="展示设置"
           @click="emit('display')"
         />
+        <slot name="after-display-settings" />
 
         <!-- AI 对话：有权限才出现；功能未上线前先给可见入口 -->
         <UButton

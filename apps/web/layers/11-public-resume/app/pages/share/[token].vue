@@ -56,6 +56,9 @@ const { data, status, refresh } = await useAsyncData(
 
 const downloadRequest = shallowRef<AbortController | null>(null)
 const downloadProblem = shallowRef<{ message: string; retryable: boolean } | null>(null)
+const downloadLabel = computed(() =>
+  downloadRequest.value ? '正在生成 PDF…' : downloadProblem.value ? '重试下载' : '下载 PDF',
+)
 const rejectedLinkCode = shallowRef<string | null>(null)
 const currentResult = computed(() => (data.value?.token === token.value ? data.value : null))
 const failureCode = computed(
@@ -193,23 +196,26 @@ useSeoMeta({ title: () => pageTitle.value })
     :empty-reason="null"
     :loading="status === 'pending'"
   >
+    <template #after-display-settings>
+      <UButton
+        v-if="downloadProblem?.retryable !== false"
+        icon="i-lucide-download"
+        color="neutral"
+        variant="outline"
+        size="xs"
+        :label="downloadLabel"
+        :aria-label="downloadLabel"
+        :title="downloadLabel"
+        :ui="{ label: 'hidden min-[375px]:inline' }"
+        :loading="Boolean(downloadRequest)"
+        :disabled="status !== 'success'"
+        @click="downloadPdf"
+      />
+    </template>
     <template #before-content>
-      <div class="content-max flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
-        <p v-if="downloadProblem" role="alert" class="text-sm text-error">
-          {{ downloadProblem.message }}
-        </p>
-        <UButton
-          v-if="downloadProblem?.retryable !== false"
-          icon="i-lucide-download"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          :label="downloadRequest ? '正在生成 PDF…' : downloadProblem ? '重试下载' : '下载 PDF'"
-          :loading="Boolean(downloadRequest)"
-          :disabled="status !== 'success'"
-          @click="downloadPdf"
-        />
-      </div>
+      <p v-if="downloadProblem" role="alert" class="content-max px-4 py-2 text-end text-sm text-error sm:px-6">
+        {{ downloadProblem.message }}
+      </p>
     </template>
   </ResumePublicShell>
 
