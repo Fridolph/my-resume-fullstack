@@ -71,6 +71,60 @@ function richNode(node, depth = 0) {
   return tag ? `<${tag}>${content}</${tag}>` : content
 }
 
+/**
+ * 纸面雷达图只绘制已评分的维度。长标签见图下的完整分数列表。
+ */
+function capabilityRadar(dimensions, max) {
+  if (dimensions.length < 3) return ''
+  const point = (index, ratio) => {
+    const angle = (index * Math.PI * 2) / dimensions.length - Math.PI / 2
+    return [160 + Math.cos(angle) * 82 * ratio, 112 + Math.sin(angle) * 82 * ratio].map(value => value.toFixed(2))
+  }
+  const pointsFor = ratio =>
+    dimensions.map((item, index) => point(index, ratio ?? item.score / max).join(',')).join(' ')
+  const grid = [0.25, 0.5, 0.75, 1].map(ratio => `<polygon points="${pointsFor(ratio)}" class="rating-grid"/>`).join('')
+  const labels = dimensions
+    .map((item, index) => {
+      const [x, y] = point(index, 1.22)
+      const characters = Array.from(item.label)
+      const label = characters.length > 8 ? `${characters.slice(0, 7).join('')}…` : item.label
+      return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle">${escape(label)}</text>`
+    })
+    .join('')
+  return `<svg class="rating-radar" data-capability-chart="radar" viewBox="0 0 320 224" role="img" aria-label="能力自评雷达图">${grid}<polygon points="${pointsFor()}" class="rating-polygon"/>${labels}</svg>`
+}
+
+/**
+ * 纸面自评保留可复制的分数，图形沿用实例的网页配置。未评分维度只保留文字。
+ */
+function capabilityRatings(data, view) {
+  const dimensions = view
+    ? view.dimensionIds.map(id => data.dimensions.find(item => item.id === id)).filter(Boolean)
+    : data.dimensions
+  if (!dimensions.length) return ''
+  const { max, basis } = data.ratingScale
+  const radar =
+    view?.view === 'radar'
+      ? capabilityRadar(
+          dimensions.filter(item => item.score !== null),
+          max,
+        )
+      : ''
+  const rows = dimensions
+    .map(({ label, score, description }) => {
+      const text = paragraph(
+        `${label}：${score === null ? '未评分' : `${score} / ${max}`}${description ? ` · ${description}` : ''}`,
+      )
+      const bar =
+        view?.view === 'bar' && score !== null
+          ? `<div class="rating-track" data-capability-chart="bar" aria-hidden="true"><div style="width:${(score / max) * 100}%"></div></div>`
+          : ''
+      return bar ? `<div class="rating-row">${text}${bar}</div>` : text
+    })
+    .join('')
+  return `<h3>能力自评</h3>${paragraph(basis, 'muted')}${radar}${rows}`
+}
+
 /** 每条经历/能力组等成为可整块移动的单元；过长单元由分页器继续拆分。 */
 export function resumePdfBlocks(document) {
   const options = document.display.options
@@ -131,14 +185,8 @@ export function resumePdfBlocks(document) {
           items.push(
             `<h3>${escape(group.title)}</h3>${fields.capabilitySummaries ? paragraph(group.summary, 'muted') : ''}${group.items.map(item => `<p><strong>${escape(item.name)}</strong>${item.description ? `：${escape(item.description)}` : ''}${item.evidenceLinks.length ? ` ${item.evidenceLinks.map(value => link(value.label, value.url)).join(' · ')}` : ''}</p>`).join('')}`,
           )
-        const view = document.display.sections.overrides[section.id]?.capabilities
-        const dimensions = view
-          ? view.dimensionIds.map(id => data.dimensions.find(item => item.id === id)).filter(Boolean)
-          : data.dimensions
-        if (fields.ratings && dimensions.length)
-          items.push(
-            `<h3>能力自评</h3>${paragraph(data.ratingScale.basis, 'muted')}${dimensions.map(item => `<p>${escape(item.label)}：${item.score === null ? '未评分' : `${item.score} / ${data.ratingScale.max}`}${item.description ? ` · ${escape(item.description)}` : ''}</p>`).join('')}`,
-          )
+        if (fields.ratings)
+          items.push(capabilityRatings(data, document.display.sections.overrides[section.id]?.capabilities))
         break
       case 'evaluations':
         items.push(...data.items.map(item => paragraph(`• ${item.text}`)))
@@ -179,6 +227,8 @@ export const RESUME_PDF_CSS = `
 .page-content{height:260mm;flex-shrink:0;overflow:visible}.page-footer{margin-top:auto;border-top:1px solid #dbe2ea;padding-top:5px;display:flex;justify-content:space-between;color:#718096;font-size:10px}
 .block{padding:0 0 8px;overflow-wrap:anywhere;white-space:normal}h1{font-size:26px;line-height:1.3;margin:0 0 5px}h2{font-size:15px;border-bottom:2px solid #334a64;margin:5px 0 4px;padding-bottom:3px}h3{font-size:12px;line-height:1.6;margin:0 0 3px;font-weight:700}p{margin:0 0 3px;white-space:pre-wrap}.headline{font-size:14px;color:#334a64}.muted,.contact{color:#526176}.date{float:right;color:#64748b;font-size:11px;font-weight:400;margin-left:12px}.bullet{padding-left:10px}.tag{display:inline-block;border:1px solid #cad4df;padding:0 5px;margin:2px;border-radius:3px}a{color:#245783;text-decoration:underline;overflow-wrap:anywhere}ul,ol{margin:3px 0;padding-left:20px}li p{margin:0}blockquote{border-left:2px solid #cbd5e1;padding-left:10px;margin:4px 0}pre{white-space:pre-wrap;font-size:11px}code{font-family:monospace}.note{font-size:11px;color:#64748b}
 #source{position:absolute;left:-10000px;top:0;width:180mm;visibility:hidden}#error{padding:20px;color:#b91c1c}body[data-ready="false"] #pages{visibility:hidden}
+.rating-radar{display:block;width:248px;max-width:100%;margin:0 auto 6px}.rating-radar text{fill:#172033;font-size:11px}.rating-grid{fill:none;stroke:#64748b;stroke-opacity:.5}.rating-polygon{fill:var(--pdf-accent);fill-opacity:.18;stroke:var(--pdf-accent);stroke-width:2}
+.rating-row{margin-bottom:6px}.rating-track{width:100%;max-width:240px;height:4px;border-radius:2px;background:#e2e8f0;overflow:hidden}.rating-track>div{height:100%;background:var(--pdf-accent)}
 @page{size:A4;margin:0}@media print{html,body{background:white}#pages{display:block;padding:0}#source,#error{display:none}.sheet{box-shadow:none;margin:0;break-after:page}.sheet:last-child{break-after:auto}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 `
 
@@ -371,7 +421,7 @@ export function createResumePdfHtml(document, title = '简历') {
   const contentHeight = 297 - page.marginTop - page.marginBottom - (header.enabled ? 8 : 0) - (footer.enabled ? 8 : 0)
   const width = 210 - page.marginLeft - page.marginRight
   const configCss = `
-    html,body{font-size:${typography.fontSize}px;line-height:${typography.lineHeight}}
+    html,body{font-size:${typography.fontSize}px;line-height:${typography.lineHeight};--pdf-accent:${typography.primaryColor}}
     .sheet{padding:${page.marginTop}mm ${page.marginRight}mm ${page.marginBottom}mm ${page.marginLeft}mm}
     .page-content{height:${contentHeight}mm;width:${width}mm}
     #source{width:${width}mm}.block{padding-bottom:${typography.blockSpacing}px}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ResumeDocument } from '@rs/common'
 import type {
   ResumeContent,
   ResumeDisplayOptions,
@@ -7,7 +8,7 @@ import type {
   ResumeStyleId,
   ResumeThemeConfig,
 } from '#layers/public-resume/app/types/resume'
-import { resumeSectionComponents } from '#layers/public-resume/app/config/resume-sections'
+import ResumeSectionRenderer from '#layers/ui/app/components/resume/ResumeSectionRenderer.vue'
 
 /**
  * 单栏：渲染某个栏位里的有序区块列表。
@@ -26,6 +27,7 @@ import { resumeSectionComponents } from '#layers/public-resume/app/config/resume
 defineProps<{
   slotKey: ResumeSlotKey
   items: ResumeSectionSummary[]
+  document: ResumeDocument
   content: ResumeContent
   contentBySection: ReadonlyMap<string, ResumeContent>
   options: ResumeDisplayOptions
@@ -91,8 +93,8 @@ const emit = defineEmits<{
         </button>
       </div>
 
-      <component
-        :is="resumeSectionComponents[item.key]"
+      <ResumeSectionRenderer
+        :document="document"
         :section="item"
         :content="contentBySection.get(item.id) ?? content"
         :options="options"

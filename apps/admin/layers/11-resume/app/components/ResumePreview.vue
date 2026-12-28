@@ -7,22 +7,19 @@ import {
   type ResumeDocument,
   type ResumeSectionKey,
 } from '@rs/common'
-import { resumeSectionComponents } from '#layers/ui/app/config/resume-section-components'
+import ResumeSectionRenderer from '#layers/ui/app/components/resume/ResumeSectionRenderer.vue'
 import { useResumeLayout } from '#layers/ui/app/composables/useResumeLayout'
 
 /**
  * 简历**只读预览**（admin 详情页用）。
  *
  * 它把"文档"喂给共享的展示组件：`toResumeContent` 转内容、`toResumeDisplayConfig` 转展示配置、
- * `useResumeLayout` 算三栏排布、`resumeSectionComponents` 按区块 key 找组件 —— 这些都在
+ * `useResumeLayout` 算三栏排布、`ResumeSectionRenderer` 按实例渲染 —— 这些都在
  * `@rs/common` 与 `packages/ui`，与公开站是**同一套**（这正是展示层上提的目的）。
  *
  * 与公开站的区别只有两点：不拖拽（排布传 `false`）、不注入文档主题的 CSS 变量（见文件尾的限制说明）。
  *
- * ⚠️ 已知限制：
- * 1. 主题变量未按文档注入 —— 目前用 `resume.css` 的默认值，与文档里配置的配色可能不一致；
- * 2. 契约的 `display.sections.overrides`（能力模块指定的展示视图）暂未搬运，能力模块用默认视图。
- * 两者都记在 `dao/tasks/DAO-034` 的未验证边界里。
+ * 主题变量目前仍使用 `resume.css` 默认值，见 `dao/tasks/DAO-034` 的未验证边界。
  */
 const props = defineProps<{ document: ResumeDocument }>()
 
@@ -56,10 +53,10 @@ function summaryOfId(id: string) {
     <div class="content-max relative grid grid-cols-1 gap-4 py-3 sm:gap-6 sm:px-6 sm:py-8" :class="gridClass">
       <template v-for="slot in SLOT_ORDER" :key="slot">
         <div v-if="showsSlot(slot)" class="min-w-0 space-y-4 sm:space-y-6" :class="columnClass(slot)">
-          <component
-            :is="resumeSectionComponents[summaryOfId(id)?.key ?? 'profile']"
+          <ResumeSectionRenderer
             v-for="id in columns[slot]"
             :key="id"
+            :document="document"
             :section="summaryOfId(id)!"
             :content="contentBySection.get(id) ?? content"
             :options="config.options"

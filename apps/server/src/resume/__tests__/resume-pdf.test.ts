@@ -155,6 +155,68 @@ test('纸面承接排序、显隐、完整正文与安全富文本，不加载�
   assert.ok(!createResumePdfHtml(doc).includes('<img'))
 })
 
+test('纸面自评始终保留分数文字，按实例视图绘制图表并响应独立开关', () => {
+  const doc = buildResumeDocument({
+    content: {
+      sections: [
+        { type: 'profile', data: { name: '测试简历' } },
+        {
+          id: 'capability',
+          type: 'capabilities',
+          title: '实践能力',
+          data: {
+            ratingScale: { min: 0, max: 5, basis: '个人自评依据' },
+            groups: [{ id: 'delivery', title: '作品与经历', items: [] }],
+            dimensions: [
+              { id: 'zero', label: '零分维度', score: 0 },
+              { id: 'unrated', label: '未填维度', score: null },
+              { id: 'high', label: '<交付能力>', score: 4 },
+              { id: 'medium', label: '协作能力', score: 2 },
+            ],
+          },
+        },
+      ],
+    },
+  })
+  const view = { view: 'text' as const, dimensionIds: ['high', 'unrated', 'zero', 'medium'], previewItemCount: 3 }
+  const ratingsHtml = () =>
+    resumePdfBlocks(doc)
+      .map(block => block.html)
+      .join('')
+  doc.display.sections.overrides.capability = { capabilities: view }
+  const text = ratingsHtml()
+  assert.match(text, /能力自评.*&lt;交付能力&gt;：4 \/ 5.*未填维度：未评分.*零分维度：0 \/ 5/)
+  assert.doesNotMatch(text, /data-capability-chart/)
+
+  doc.display.sections.overrides.capability.capabilities = { ...view, view: 'bar' }
+  const bar = ratingsHtml()
+  assert.equal(bar.match(/data-capability-chart="bar"/g)?.length, 3)
+  assert.match(bar, /width:80%/)
+  assert.match(bar, /width:0%/)
+  assert.match(bar, /<p class="">未填维度：未评分<\/p>/)
+
+  doc.display.sections.overrides.capability.capabilities = { ...view, view: 'radar' }
+  const radar = ratingsHtml()
+  assert.match(radar, /data-capability-chart="radar"/)
+  const axes = radar.match(/<svg[^>]*>.*?<\/svg>/)?.[0] ?? ''
+  assert.match(axes, /&lt;交付能力&gt;.*零分维度.*协作能力/)
+  assert.doesNotMatch(axes, /未填维度/)
+
+  doc.display.sections.overrides.capability.capabilities = {
+    ...view,
+    view: 'radar',
+    dimensionIds: ['unrated', 'high'],
+  }
+  assert.doesNotMatch(ratingsHtml(), /data-capability-chart/)
+  assert.match(ratingsHtml(), /未填维度：未评分/)
+
+  doc.display.sections.overrides.capability.capabilities = { ...view, view: 'bar' }
+  doc.display.pdf = defaultResumePdfConfig()
+  doc.display.pdf.fields.ratings = false
+  assert.match(ratingsHtml(), /作品与经历/)
+  assert.doesNotMatch(ratingsHtml(), /能力自评|未填维度|data-capability-chart/)
+})
+
 test('Renderer 拒绝超过两个并发任务，超时关闭 context 后允许重新生成', async () => {
   const { vi } = await import('vitest')
   vi.useFakeTimers()

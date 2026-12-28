@@ -44,6 +44,7 @@ const emit = defineEmits<{ hide: [id: string]; edit: [id: string] }>()
 
 <template>
   <ResumePageContainer
+    :document="document"
     :content="content"
     :content-by-section="contentBySection"
     :config="config"

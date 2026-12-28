@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type Sortable from 'sortablejs'
 import type { SortableEvent } from 'sortablejs'
+import type { ResumeDocument } from '@rs/common'
 import type {
   ResumeContent,
   ResumeDisplayConfig,
@@ -29,6 +30,7 @@ import ResumeSectionTray from './ResumeSectionTray.vue'
  * 好让 teleport 到 body 的抽屉与弹窗也能跟随主题（见 pages/resume/index.vue）。
  */
 const props = defineProps<{
+  document: ResumeDocument
   content: ResumeContent
   contentBySection: ReadonlyMap<string, ResumeContent>
   config: ResumeDisplayConfig
@@ -198,6 +200,7 @@ watch(
           <ResumeColumn
             :slot-key="slot"
             :items="summariesOf(columns[slot])"
+            :document="document"
             :content="content"
             :content-by-section="contentBySection"
             :options="config.options"

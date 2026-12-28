@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import type { ResumeDocument, ResumeSection, ResumeSectionSummary } from '@rs/common'
-import {
-  resumeSectionComponents,
-  getSectionDefinition,
-  toLegacySectionKey,
-} from '#layers/public-resume/app/config/resume-sections'
+import { getSectionDefinition, toLegacySectionKey } from '#layers/public-resume/app/config/resume-sections'
 import { toResumeContent } from '#layers/public-resume/app/utils/resume-document'
-import CapabilitySection from '#layers/ui/app/components/resume/CapabilitySection.vue'
 import ResumeBackgroundLayer from '#layers/ui/app/components/resume/ResumeBackgroundLayer.vue'
+import ResumeSectionRenderer from '#layers/ui/app/components/resume/ResumeSectionRenderer.vue'
 const props = defineProps<{ document: ResumeDocument }>()
 
 /**
@@ -91,21 +87,8 @@ const variables = useResumeThemeVariables(() => props.document.display)
           class="min-w-0"
           :style="{ order: document.display.sections.order.indexOf(section.id) }"
         >
-          <CapabilitySection
-            v-if="section.type === 'capabilities'"
-            :section="section"
-            :view="
-              document.display.sections.overrides[section.id]?.capabilities ?? {
-                view: 'text',
-                dimensionIds: [],
-                previewItemCount: 3,
-              }
-            "
-            :variant="document.display.style.id"
-          />
-          <component
-            :is="resumeSectionComponents[toLegacySectionKey(section.type)]"
-            v-else
+          <ResumeSectionRenderer
+            :document="document"
             :section="sectionSummary(section)"
             :content="toResumeContent(document, section)"
             :options="document.display.options"
