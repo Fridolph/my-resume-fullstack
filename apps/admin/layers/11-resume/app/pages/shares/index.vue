@@ -175,7 +175,7 @@ const columns = [
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex min-w-0 flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-lg font-semibold text-highlighted">发布管理</h1>

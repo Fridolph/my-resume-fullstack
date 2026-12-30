@@ -200,7 +200,7 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="min-w-0 space-y-6 px-4 py-5 sm:px-6 sm:py-6">
     <header class="flex flex-wrap items-center justify-between gap-4">
       <!-- 页面标题由布局的页头按 `route.meta.title` 渲染，这里不再重复写一遍，直接给说明与操作 -->
       <p class="max-w-2xl text-sm leading-6 text-muted">
@@ -311,7 +311,7 @@ async function confirmDelete() {
         </div>
         <p class="mt-1 text-xs text-muted">{{ item.locale }} · 更新于 {{ formatUpdatedAt(item.updatedAt) }}</p>
 
-        <div class="mt-4 flex items-center gap-1 border-t border-default pt-3">
+        <div class="mt-4 flex flex-wrap items-center gap-1 border-t border-default pt-3">
           <ResumeIndexingSettings :resume-id="item.id" :indexable="item.indexable" @saved="refresh" />
           <UButton
             icon="i-lucide-star"
@@ -465,7 +465,7 @@ async function confirmDelete() {
         <USelect v-model="pageSize" :items="RESUME_PAGE_SIZE_OPTIONS" size="sm" class="w-20" aria-label="每页条数" />
         <span class="text-sm text-muted">条/页</span>
       </div>
-      <UPagination v-model:page="page" :items-per-page="pageSize" :total="total" />
+      <UPagination v-model:page="page" :items-per-page="pageSize" :total="total" :ui="{ list: 'flex-wrap' }" />
     </div>
 
     <ModalDeleteConfirm

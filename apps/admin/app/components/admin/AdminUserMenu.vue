@@ -103,6 +103,17 @@ const items = computed<DropdownMenuItem[][]>(() => [
         <div class="flex min-w-0 flex-col">
           <span class="truncate text-sm font-semibold text-highlighted">{{ displayName }}</span>
           <span v-if="displayEmail" class="truncate text-xs text-muted">{{ displayEmail }}</span>
+          <div v-if="session?.roleKeys.length" class="mt-1.5 flex flex-wrap gap-1" role="group" aria-label="角色">
+            <UBadge
+              v-for="role in session.roleKeys"
+              :key="role"
+              :label="role"
+              color="primary"
+              variant="subtle"
+              size="xs"
+              class="max-w-full wrap-anywhere"
+            />
+          </div>
         </div>
       </div>
     </template>

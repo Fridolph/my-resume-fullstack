@@ -9,7 +9,7 @@ import CapabilitySection from './CapabilitySection.vue'
  *
  * 能力组、证据和自评配置从实例 ID 读取。其它模块沿用现有展示注册表。
  */
-const props = defineProps<ResumeSectionProps & { document: ResumeDocument }>()
+const props = defineProps<ResumeSectionProps & { document: ResumeDocument; compactSkills?: boolean }>()
 
 const defaultView: CapabilityView = { view: 'text', dimensionIds: [], previewItemCount: 3 }
 const capability = computed(() => {
@@ -23,7 +23,13 @@ const capabilityView = computed(
 </script>
 
 <template>
-  <CapabilitySection v-if="capability" :section="capability" :view="capabilityView" :variant="variant" />
+  <CapabilitySection
+    v-if="capability"
+    :section="capability"
+    :view="capabilityView"
+    :variant="variant"
+    :compact="compactSkills && capabilityView.view === 'text'"
+  />
   <component
     :is="resumeSectionComponents[section.key]"
     v-else-if="section.key !== 'skills'"
