@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { settingsNavigation } from '../config/settings-navigation'
-const mobileNavigation = settingsNavigation.filter(item => item.type !== 'label')
+import { settingsNavigation as allSettings } from '../config/settings-navigation'
+const { canEditPreset } = useAuthState()
+const settingsNavigation = computed(() =>
+  allSettings.filter(item => canEditPreset.value || item.to === '/settings/user'),
+)
+const mobileNavigation = computed(() => settingsNavigation.value.filter(item => item.type !== 'label'))
 
 /**
  * 系统设置父页：在 has-sidebar 布局内再叠一层「二级左侧 sidebar」。

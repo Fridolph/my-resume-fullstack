@@ -51,11 +51,13 @@ const displayOpen = ref(false)
 // 旧公开页的能力：**不用跳去列表/工作台**，在当前页切到编辑模式即可拖拽排序、
 // 上下移动、编辑内容、隐藏/显示模块。这里把它接回来。
 //
-// 权限与工作台一致：`isAuthed && isAdmin && canEditSections`（工作台就是这三个条件）。
-// 没有权限的访客只会看到只读页面 —— 编辑开关本身由 `ResumeAccountMenu` 按权限决定是否渲染。
-const { isAuthed, isAdmin, session, user } = useAuthState()
-const { canEditSections } = usePermission()
-const canEdit = computed(() => isAuthed.value && isAdmin.value && canEditSections.value)
+// 公开内容对所有访客可读，修改入口还须等草稿接口确认当前身份可操作这一份简历。
+const { isAuthed, user } = useAuthState()
+const { canEditSections, canViewDisplay, canEditDisplay } = usePermission()
+const canEdit = computed(() => canEditSections.value && ownedDisplayReady.value && Boolean(props.resumeId))
+const showDisplay = computed(
+  () => Boolean(props.document) && canViewDisplay.value && (!isAuthed.value || fieldsEditable.value),
+)
 
 /** 编辑模式：默认关（先看访客视角），由身份菜单里的开关切换 */
 const editMode = ref(false)
@@ -174,6 +176,9 @@ watch(
     if (saveTimer) clearTimeout(saveTimer)
     documentRevision.value = props.revision ?? null
     editMode.value = false
+    editorOpen.value = false
+    displayOpen.value = false
+    resetOpen.value = false
     contentSaveState.value = 'idle'
     contentSaveError.value = ''
     contentConflict.value = false
@@ -269,9 +274,7 @@ let displayTimer: ReturnType<typeof setTimeout> | undefined
 let displayGeneration = 0
 const displaySaving = shallowRef(false)
 const displayError = shallowRef('')
-const fieldsAllowed = computed(() =>
-  Boolean(session.value?.permissionList.some(group => group.permissionPermitKeys.includes('Resume.Display:edit'))),
-)
+const fieldsAllowed = computed(() => isAuthed.value && canEditDisplay.value)
 const {
   options: fieldOptions,
   loading: fieldsLoading,
@@ -279,7 +282,7 @@ const {
   error: fieldsError,
   conflict: fieldsConflict,
   dirty: fieldsDirty,
-  editable: fieldsEditable,
+  editable: canAccessDraft,
   saved: fieldsSaved,
   ready: ownedDisplayReady,
   save: saveFields,
@@ -289,11 +292,12 @@ const {
   resource: () => ({
     id: props.resumeId ?? null,
     actorId: user.value?.id != null ? String(user.value.id) : null,
-    allowed: fieldsAllowed.value,
+    allowed: fieldsAllowed.value || canEditSections.value,
     display: props.document?.display ?? null,
   }),
   read: async id => (await draftApi.read(String(id))).document.display,
   write: async (id, display) => {
+    if (!fieldsAllowed.value) throw new Error('当前账号无展示修改权限')
     if (displayTimer) clearTimeout(displayTimer)
     return (await draftApi.saveDisplay(id, displayRequest(display.options))).display
   },
@@ -303,6 +307,7 @@ const {
     if (props.document) props.document.display.options = { ...display.options }
   },
 })
+const fieldsEditable = computed(() => canAccessDraft.value && fieldsAllowed.value)
 
 /**
  * 展示 store 是渲染投影，不携带 PDF 和模块 overrides；写入时保留完整基线。
@@ -462,6 +467,8 @@ useHead({
     <!-- 页头常驻（访客也要有登录入口与品牌），空态与故障态同样保留 —— 否则整页没有任何出口 -->
     <ResumePublicHeader
       :brand="brand"
+      :can-edit="canEdit"
+      :show-display="showDisplay"
       :edit-mode="editMode"
       :save-label="
         serverSaveState === 'pending'
@@ -570,8 +577,8 @@ useHead({
 
     <!-- 展示设置：**原来的完整抽屉**（布局与风格 / 主题与背景 / 区块显隐）。
          Owner 明确它属于公开页（访客也可能想调自己的观感），不在工作台。 -->
-    <ResumeSettingsDrawer v-if="document" v-model:open="displayOpen">
-      <template #fields>
+    <ResumeSettingsDrawer v-if="showDisplay" v-model:open="displayOpen">
+      <template v-if="fieldsEditable" #fields>
         <ResumeDisplayOptionsEditor
           v-model="fieldOptions"
           :editable="fieldsEditable"
@@ -596,7 +603,7 @@ useHead({
     <!-- 就地编辑：拖拽排序 / 上下移动 / 隐藏 由 `ResumePageContainer` + display store 处理；
          模块内容编辑走这个抽屉。全部留在当前页，不再跳列表。 -->
     <ResumeDocumentEditorDrawer
-      v-if="document"
+      v-if="document && canEdit"
       v-model:open="editorOpen"
       :document="document"
       :section-id="editingId"

@@ -2,12 +2,11 @@
 import { normalizeApiError } from '@rs/common'
 import { createResumeApi } from '../apis/resume'
 
-const props = defineProps<{ resumeId: number; indexable: boolean }>()
+const props = defineProps<{ resumeId: number; indexable: boolean; compact?: boolean }>()
 const emit = defineEmits<{ saved: [] }>()
 const api = createResumeApi()
-const { isAuthed, isEditor } = useAuthState()
-const { hasPermission } = usePermission()
-const canEdit = computed(() => isAuthed.value && isEditor.value && hasPermission('Resume.Sections:edit'))
+const { access } = useAuthState()
+const canEdit = computed(() => access.value.edit)
 const committed = shallowRef(props.indexable === true)
 watch(
   () => props.indexable,
@@ -55,10 +54,12 @@ async function save() {
       <UButton
         icon="i-lucide-search"
         size="xs"
+        :label="compact ? undefined : '收录'"
+        :class="compact ? undefined : 'min-h-8 w-full justify-center'"
         color="neutral"
-        :variant="committed ? 'soft' : 'outline'"
+        :variant="committed ? 'soft' : 'ghost'"
         aria-label="搜索引擎收录设置"
-        :disabled="saving"
+        :disabled="saving || !canEdit"
         @click.stop
       />
     </UTooltip>
@@ -75,7 +76,6 @@ async function save() {
           仅对这份简历生效。公开页按此设置输出收录指令，分享页始终禁止收录。
           取消再发布会保留设置；允许不保证收录，关闭后搜索结果可能延迟更新。
         </p>
-        <p v-if="!canEdit" class="text-xs text-muted">当前账号仅可查看此设置。</p>
         <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
         <p v-if="saved" role="status" class="text-sm text-success">已保存</p>
         <UButton v-if="canEdit" :loading="saving" :disabled="saving" @click="save">

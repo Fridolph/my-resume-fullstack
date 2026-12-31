@@ -26,7 +26,9 @@ import { describeContractIssues } from '../../utils/schema-issues'
 definePageMeta({
   layout: 'has-sidebar',
   title: '新建简历',
-  middleware: 'auth',
+  middleware: ['auth', 'permission'],
+  roles: ['admin', 'super_admin'],
+  permissions: ['Admin.Console:view', 'Resume.Sections:edit'],
 })
 
 const toast = useToast()

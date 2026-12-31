@@ -1,4 +1,4 @@
-import { normalizeApiError, resolveApiErrorMessage, TOKEN_COOKIE_KEY } from '@rs/common'
+import { normalizeApiError, resolveApiErrorMessage, resumeAccess, TOKEN_COOKIE_KEY } from '@rs/common'
 import { createAuthApi } from '~/apis/auth'
 import type { BackendIdentity, SessionUser } from '~/types/auth'
 
@@ -45,10 +45,16 @@ export function useAuthState() {
 
   const user = computed(() => (session.value ? toSessionUser(session.value) : null))
   const isAuthed = computed(() => session.value !== null)
-  /** 编辑类能力的身份层级：角色是"身份层级"，权限键才是"功能授权"，两者在接口侧都要满足 */
-  const isEditor = computed(
-    () => session.value?.roleKeys.some(role => role === 'admin' || role === 'super_admin') ?? false,
-  )
+  /** 导航和业务按钮复用 API 的角色与权限交集，只读体验不因角色混配获得写入口。 */
+  const access = computed(() => resumeAccess(session.value))
+  const canUpdateAccount = computed(() => {
+    const roles = session.value?.roleKeys ?? []
+    return !roles.includes('guest') && roles.some(role => ['admin', 'super_admin', 'user'].includes(role))
+  })
+  const canEditPreset = computed(() => {
+    const keys = session.value?.permissionKeys ?? []
+    return keys.includes('Admin.Console:view') && keys.includes('Resume.Display:edit')
+  })
 
   /** 身份与权限键必须**同时**写入：页面靠 `usePermission` 判断，漏写会出现"已登录但什么都没权限" */
   function applySession(identity: BackendIdentity) {
@@ -132,7 +138,9 @@ export function useAuthState() {
     session,
     user,
     isAuthed,
-    isEditor,
+    access,
+    canUpdateAccount,
+    canEditPreset,
     restoring,
     restoreError,
     signIn,

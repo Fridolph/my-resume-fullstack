@@ -7,7 +7,7 @@ import {
   AUDIT_RESOURCE_LABELS,
   summarizeAudit,
 } from '../../config/audit-labels'
-import { toRangeBounds, useAuditLog, type DateRangeValue } from '../../composables/useAuditLog'
+import { toRangeBounds, useAuditLog } from '../../composables/useAuditLog'
 import type { AuditLogRow } from '../../apis/audit'
 import MyDataTable from '#layers/ui/app/components/MyDataTable.vue'
 
@@ -25,10 +25,7 @@ import MyDataTable from '#layers/ui/app/components/MyDataTable.vue'
  * 前端这层只挡"直接敲 URL"，**不替代后端**。两层都挡是刻意的：
  * 前端的权限数据来自登录那一刻的会话，可能已经过期；真正作数的是接口。
  *
- * ## 为什么导航入口对所有人可见
- *
- * Owner 2026-10-16 的口径：让 `admin` / `user` 看到这个入口、点进来拿 403 ——
- * **403 本身就是答案**（"系统有审计，但你没这个权限"），比"入口消失、假装没这功能"更诚实。
+ * 导航只对具备审计权限的超管可见，直达地址和接口分别核验身份。
  */
 definePageMeta({
   title: '审计日志',
@@ -78,36 +75,51 @@ function actorName(row: AuditLogRow): string {
 
 /** 有任意筛选条件时给"清除"入口 —— 否则用户会以为"系统只有这几条" */
 const hasFilters = computed(() =>
-  Boolean(filters.value.action || filters.value.actorId || filters.value.resourceId || filters.value.from),
+  Boolean(
+    filters.value.action ||
+    filters.value.actorId ||
+    filters.value.resourceType ||
+    filters.value.resourceId ||
+    filters.value.from ||
+    filters.value.to,
+  ),
 )
 
-/** 行为下拉：值来自共享字典（见 `AUDIT_ACTION_OPTIONS`） */
+const actionOptions = [{ label: '全部行为', value: 'all' }, ...AUDIT_ACTION_OPTIONS]
 const actionModel = computed({
   get: () => filters.value.action ?? 'all',
   set: (value: string) => void applyFilters({ action: value === 'all' ? undefined : (value as AuditAction) }),
 })
 
-/**
- * 时间范围：`UInputDate` 的 range 模式，值是 `{ start, end }`（元素是日历日对象）。
- *
- * ⚠️ 类型上做了一次 `as never` 绑定（见模板）：`UInputDate` 的值类型来自
- * `@internationalized/date`，而那个包只是 `@nuxt/ui` 的**传递依赖**、在本应用里不可解析
- *（pnpm 隔离的 node_modules）。为了命名一个类型去新增依赖不划算，
- * 于是这里用最小结构类型 `DateRangeValue`（只依赖 `toString()`）承接，
- * 绑定处一次性放开。风险面很小：我们只把日历日当 `YYYY-MM-DD` 用。
- */
-const dateRange = ref<DateRangeValue | null>(null)
+// URL 保留 ISO 时间点，日历输入则按浏览器时区显示对应日期。
+const mounted = ref(false)
+onMounted(() => {
+  mounted.value = true
+})
 
-/**
- * 日期改动 → 转成时间边界再写进 URL。
- *
- * 不保留 `UInputDate` 的原始值到 URL：URL 里应该是**可读、可比对**的 ISO 时间点，
- * 而不是序列化后的日历对象（那样刷新后还要反序列化一次，多一处会坏的逻辑）。
- */
-function onDateRangeChange(value: DateRangeValue | null | undefined) {
-  dateRange.value = value ?? null
-  const bounds = toRangeBounds(value, {})
-  void applyFilters({ from: bounds.from, to: bounds.to })
+function toLocalDateInput(value?: string): string {
+  if (!mounted.value || !value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+
+  const year = String(date.getFullYear()).padStart(4, '0')
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const startDate = computed(() => toLocalDateInput(filters.value.from))
+const endDate = computed(() => toLocalDateInput(filters.value.to))
+
+function onDateChange(bound: 'from' | 'to', event: Event) {
+  const input = event.target as HTMLInputElement
+  if (!input.validity.valid) {
+    input.value = bound === 'from' ? startDate.value : endDate.value
+    return
+  }
+
+  const bounds = toRangeBounds(bound === 'from' ? { start: input.value } : { end: input.value })
+  void applyFilters({ [bound]: bounds[bound] })
 }
 
 /** 下钻：点操作者 → 只看这个人干过什么（比"先想好查谁"更贴合排查动作） */
@@ -128,37 +140,60 @@ async function copyRequestId(requestId: string | null) {
 
 <template>
   <div class="content-pad space-y-6">
-    <header class="flex flex-wrap items-start justify-between gap-4">
-      <p class="max-w-2xl text-sm leading-6 text-muted">
-        关键操作的只增日志：谁在什么时候、对什么、做了什么。记录里不含邮箱等隐私字段，
-        操作者与资源都以**写入时刻的快照**保存 —— 账号被清理后仍然读得懂。
-      </p>
+    <p class="max-w-2xl text-sm leading-6 text-muted">
+      关键操作的只增日志：谁在什么时候、对什么、做了什么。记录里不含邮箱等隐私字段，
+      操作者与资源以写入时刻的快照保存，账号被清理后仍可查看。
+    </p>
 
-      <div class="flex items-center gap-2">
-        <UButton
-          v-if="hasFilters"
-          icon="i-lucide-filter-x"
-          color="neutral"
-          variant="outline"
-          label="清除筛选"
-          @click="clearAll()"
-        />
-        <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" label="刷新" @click="refresh()" />
-      </div>
-    </header>
-
-    <!-- 筛选区：行为下拉 + 时间范围。两个控件都在 URL 里，刷新与分享都不丢 -->
     <UCard :ui="{ body: 'p-4 sm:p-4' }">
-      <div class="flex flex-wrap items-end gap-3">
-        <UFormField label="行为" class="w-48">
-          <USelect v-model="actionModel" :items="AUDIT_ACTION_OPTIONS" value-key="value" />
+      <div role="search" aria-label="审计日志筛选" class="flex flex-wrap items-end gap-4">
+        <UFormField label="行为" class="w-full min-w-0 sm:w-52 sm:shrink-0">
+          <USelect
+            v-model="actionModel"
+            :items="actionOptions"
+            value-key="value"
+            class="w-full"
+            :ui="{ itemLabel: 'whitespace-normal wrap-anywhere' }"
+          />
         </UFormField>
 
-        <UFormField label="时间范围" class="w-72">
-          <UInputDate :model-value="dateRange as never" range @update:model-value="onDateRangeChange" />
-        </UFormField>
+        <fieldset class="w-full min-w-0 sm:w-auto">
+          <legend class="mb-1.5 text-sm font-medium">时间范围</legend>
+          <div class="grid grid-cols-2 gap-2">
+            <UInput
+              :model-value="startDate"
+              :max="endDate || undefined"
+              type="date"
+              aria-label="开始日期"
+              class="w-full min-w-0 sm:w-40"
+              @change="onDateChange('from', $event)"
+            />
+            <UInput
+              :model-value="endDate"
+              :min="startDate || undefined"
+              type="date"
+              aria-label="结束日期"
+              class="w-full min-w-0 sm:w-40"
+              @change="onDateChange('to', $event)"
+            />
+          </div>
+        </fieldset>
 
-        <div v-if="filters.actorId" class="flex items-center gap-2 pb-2">
+        <div class="flex flex-wrap gap-2 sm:ms-auto">
+          <UButton
+            v-if="hasFilters"
+            icon="i-lucide-filter-x"
+            color="neutral"
+            variant="outline"
+            label="清除筛选"
+            @click="clearAll()"
+          />
+          <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" label="刷新" @click="refresh()" />
+        </div>
+      </div>
+
+      <div v-if="filters.actorId || filters.resourceId" class="mt-3 flex flex-wrap gap-2">
+        <div v-if="filters.actorId" class="flex items-center gap-2">
           <UBadge color="primary" variant="subtle">仅看操作者 {{ filters.actorId.slice(0, 8) }}</UBadge>
           <UButton
             icon="i-lucide-x"
@@ -170,7 +205,7 @@ async function copyRequestId(requestId: string | null) {
           />
         </div>
 
-        <div v-if="filters.resourceId" class="flex items-center gap-2 pb-2">
+        <div v-if="filters.resourceId" class="flex items-center gap-2">
           <UBadge color="primary" variant="subtle">
             仅看 {{ AUDIT_RESOURCE_LABELS[filters.resourceType ?? 'resume'] }} #{{ filters.resourceId }}
           </UBadge>
@@ -209,6 +244,7 @@ async function copyRequestId(requestId: string | null) {
         :page-size="pageSize"
         :loading="pending"
         empty-text="没有符合条件的审计记录"
+        @update:page="setPage"
       >
         <template #occurredAt-cell="{ row }">
           <span class="whitespace-nowrap text-sm">{{ formatTime(row.original.occurredAt) }}</span>

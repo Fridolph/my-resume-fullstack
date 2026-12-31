@@ -80,7 +80,7 @@ const PUBLIC_DISPLAY_KEYS: readonly PermissionKey[] = [
   PERMISSIONS.sectionsView,
 ]
 
-/** 角色 → 权限键的预设（**后端 permissionList 缺失时的兜底**，绝不返回空集） */
+/** 展示预设只用于匿名浏览，已登录身份的写权限必须来自实际会话 */
 export const ROLE_PERMISSIONS: Record<Role, readonly PermissionKey[]> = {
   guest: [...PUBLIC_DISPLAY_KEYS],
   user: [
@@ -110,13 +110,13 @@ export function rolePermissions(role: Role): readonly PermissionKey[] {
   return ROLE_PERMISSIONS[role] ?? ROLE_PERMISSIONS[DEFAULT_ROLE]
 }
 
-/** 后端的 `roleCode` → 前端 `Role`（认不出就当普通用户，不静默升权） */
+/** 后端的 `roleCode` → 前端 `Role`（未知角色只保留公开访问） */
 export function roleFromCode(roleCode: string | undefined): Role {
   if (roleCode === 'admin' || roleCode === 'super_admin') {
     return 'admin'
   }
 
-  if (roleCode) {
+  if (roleCode === 'user') {
     return 'user'
   }
 

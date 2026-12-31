@@ -1,36 +1,34 @@
 <script setup lang="ts">
 import { normalizeApiError, resolveApiErrorMessage } from '@rs/common'
 import { createResumeApi } from '#layers/resume/app/apis/resume'
+import ResumeOverviewStats from '#layers/resume/app/components/ResumeOverviewStats.vue'
+import ResumeCareerSummary from '#layers/resume/app/components/ResumeCareerSummary.vue'
+import { formatResumeTime } from '#layers/resume/app/utils/resume-time'
 
 definePageMeta({
   layout: 'has-sidebar',
-  title: 'Dashboard',
+  title: '工作台',
   middleware: 'auth',
 })
 
 const api = createResumeApi()
-const { session, user, isEditor, signOut } = useAuthState()
+const { session, user, access, signOut } = useAuthState()
 const { hasPermission } = usePermission()
-const canEdit = computed(() => isEditor.value && hasPermission('Resume.Sections:edit'))
-const canEditPrintPreset = computed(() => hasPermission(['Admin.Console:view', 'Resume.Display:edit']))
+const site = computed(() => access.value.manageAll)
 
-/**
- * 首页每次进入时读取本人最近更新的简历。总数使用服务端分页 total，
- * 查询键包含账号 ID，避免跨账号复用概要数据。状态和重试由页面统一处理。
- */
 const { data, status, error, refresh } = await useLazyAsyncData(
-  () => `admin:dashboard:resumes:${session.value?.userId}`,
+  () => `admin:overview:${session.value?.userId}:${site.value ? 'site' : 'mine'}`,
   async () => {
     try {
-      return await api.list({ page: 1, pageSize: 5, sort: 'updatedAt', order: 'desc' })
+      return await api.overview()
     } catch (problem) {
-      // useAsyncData 会将异常包装成 NuxtError；将业务错误保留在可序列化的 data 中。
       const normalized = normalizeApiError(problem)
       throw createError({ statusCode: normalized.code || 503, data: normalized })
     }
   },
 )
 
+const latest = computed(() => data.value?.recent[0])
 const pending = computed(() => status.value === 'pending' || status.value === 'idle')
 const errorMessage = computed(() => (error.value ? resolveApiErrorMessage(normalizeApiError(error.value)) : ''))
 const requiresLogin = computed(() => Boolean(error.value && normalizeApiError(error.value).code === 401))
@@ -44,171 +42,143 @@ async function retry() {
   await refresh()
 }
 
-/** 固定时区使服务端直出与客户端水合的展示一致。 */
-function formatUpdatedAt(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' })
+function resumePath(id: number, edit = false) {
+  return '/resume/' + id + (edit ? '/edit' : '') + (site.value ? '?from=managed' : '')
 }
 </script>
 
 <template>
-  <div class="m-2 space-y-6 lg:m-4">
-    <section class="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h2 class="text-2xl font-semibold tracking-tight text-highlighted">你好，{{ user?.name }}</h2>
-        <p class="mt-1 text-sm text-muted">管理你的简历、分享链接与打印预设。</p>
+  <div class="min-w-0 space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0 space-y-1">
+        <h2 class="wrap-anywhere text-2xl font-semibold tracking-tight text-highlighted">你好，{{ user?.name }}</h2>
+        <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
+          {{ site ? '全站简历概览' : '我的简历概览' }}
+          <UBadge v-if="!access.edit" size="sm" color="neutral" variant="subtle">只读体验</UBadge>
+        </p>
       </div>
-      <UButton v-if="canEdit" to="/resume/new" icon="i-lucide-plus" label="新建简历" />
-    </section>
+      <UButton
+        :to="access.edit ? '/resume/new' : undefined"
+        :disabled="!access.edit"
+        icon="i-lucide-plus"
+        label="新建简历"
+      />
+    </header>
 
-    <section class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
-      <UCard>
-        <template #header>
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="min-w-0">
-              <h3 class="font-semibold text-highlighted">最近更新的简历</h3>
-              <p class="mt-1 text-sm text-muted">
-                <template v-if="status === 'success' && data"
-                  >共 {{ data.total }} 份，显示最近 {{ data.items.length }} 份</template
-                >
-                <template v-else>本人简历概览</template>
-              </p>
-            </div>
+    <div v-if="pending" role="status" aria-label="正在加载工作台" class="grid gap-4 md:grid-cols-2">
+      <USkeleton v-for="index in 4" :key="index" class="h-44 w-full rounded-xl" />
+    </div>
+    <div v-else-if="error" class="space-y-3">
+      <UAlert
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        title="工作台加载失败"
+        :description="errorMessage"
+      />
+      <UButton
+        color="neutral"
+        variant="outline"
+        :label="requiresLogin ? '重新登录' : '重新加载'"
+        icon="i-lucide-refresh-cw"
+        @click="retry"
+      />
+    </div>
+
+    <template v-else-if="data">
+      <ResumeOverviewStats :overview="data" :browse-published="access.browsePublished" />
+      <div class="grid min-w-0 gap-4" :class="latest ? 'xl:grid-cols-[minmax(0,1.65fr)_minmax(19rem,1fr)]' : ''">
+        <UCard class="min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="flex items-center gap-2 font-semibold text-highlighted">
+              <UIcon name="i-lucide-clock-3" class="size-5 text-primary" />最近更新
+            </h3>
             <UButton
-              to="/resume"
+              v-if="data.total > data.recent.length"
+              :to="site ? '/manage-resumes' : '/resume'"
               color="neutral"
-              variant="outline"
-              label="查看全部"
+              variant="link"
+              size="sm"
               trailing-icon="i-lucide-arrow-right"
+              :label="'查看全部 ' + data.total + ' 份'"
             />
           </div>
-        </template>
-
-        <div v-if="pending" role="status" aria-label="正在加载简历" class="space-y-4">
-          <div v-for="index in 3" :key="index" class="space-y-2">
-            <USkeleton class="h-5 w-2/3" />
-            <USkeleton class="h-3 w-1/3" />
+          <div v-if="!latest" class="flex flex-col items-center gap-2 py-10 text-center">
+            <UIcon name="i-lucide-file-text" class="mb-2 size-8 text-muted" />
+            <p class="font-medium text-highlighted">还没有简历</p>
+            <p class="text-sm text-muted">
+              {{
+                access.edit
+                  ? '创建第一份简历，记录你的求职意向和工作经历。'
+                  : '当前账号暂无简历，可前往个人资料查看账号信息。'
+              }}
+            </p>
+            <UButton
+              v-if="!access.edit"
+              to="/settings/user"
+              class="mt-2"
+              color="neutral"
+              variant="outline"
+              label="查看个人资料"
+            />
           </div>
-        </div>
-
-        <div v-else-if="status === 'error'" class="space-y-3">
-          <UAlert
-            color="error"
-            variant="subtle"
-            icon="i-lucide-circle-alert"
-            title="简历加载失败"
-            :description="errorMessage"
-          />
-          <UButton
-            color="neutral"
-            variant="outline"
-            :label="requiresLogin ? '重新登录' : '重新加载'"
-            icon="i-lucide-refresh-cw"
-            @click="retry"
-          />
-        </div>
-
-        <div v-else-if="!data?.items.length" class="flex flex-col items-center gap-3 py-10 text-center">
-          <span class="grid size-12 place-items-center rounded-xl bg-elevated text-muted">
-            <UIcon name="i-lucide-file-text" class="size-6" />
-          </span>
-          <p class="font-medium text-highlighted">还没有简历</p>
-          <p v-if="canEdit" class="text-sm text-muted">创建一份简历，开始完善你的求职资料。</p>
-          <UButton v-if="canEdit" to="/resume/new" icon="i-lucide-plus" label="创建第一份简历" />
-        </div>
-
-        <ul v-else class="divide-y divide-default">
-          <li
-            v-for="item in data.items"
-            :key="item.id"
-            class="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0"
-          >
-            <div class="flex min-w-0 flex-1 items-start gap-3">
-              <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-elevated text-muted">
-                <UIcon name="i-lucide-file-text" class="size-5" />
-              </span>
-              <div class="min-w-0">
-                <NuxtLink
-                  :to="`/resume/${item.id}`"
-                  class="break-words font-medium text-highlighted hover:text-primary"
-                  >{{ item.name }}</NuxtLink
-                >
-                <div class="mt-1 flex flex-wrap items-center gap-2">
-                  <UBadge :color="item.publishedAt ? 'success' : 'neutral'" variant="subtle" size="sm">{{
-                    item.publishedAt ? '已发布' : '未发布'
-                  }}</UBadge>
-                  <UBadge v-if="item.isDefault" color="primary" variant="subtle" size="sm">默认展示</UBadge>
-                  <span class="text-xs text-muted"
-                    >rev {{ item.revision }} · 更新于 {{ formatUpdatedAt(item.updatedAt) }} (UTC)</span
+          <ul v-else class="mt-2 divide-y divide-default">
+            <li v-for="item in data.recent" :key="item.id" class="flex min-w-0 items-center gap-2 py-3.5 last:pb-0">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <NuxtLink
+                    :to="resumePath(item.id)"
+                    class="wrap-anywhere font-medium text-highlighted hover:text-primary"
+                    >{{ item.name }}</NuxtLink
+                  >
+                  <UBadge :color="item.publishedAt ? 'success' : 'neutral'" variant="subtle" size="sm">
+                    {{ item.publishedAt ? '已发布' : '未发布' }}
+                  </UBadge>
+                  <UBadge v-if="item.isDefault" color="primary" variant="subtle" size="sm" icon="i-lucide-star"
+                    >作者默认</UBadge
                   >
                 </div>
+                <p class="mt-1 text-xs text-muted">
+                  #{{ item.id }} · 版本 {{ item.revision }} ·
+                  <time :datetime="item.updatedAt">{{ formatResumeTime(item.updatedAt) }}</time>
+                </p>
               </div>
-            </div>
-            <div class="flex shrink-0 items-center gap-1">
-              <UButton
-                :to="`/resume/${item.id}`"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                icon="i-lucide-eye"
-                label="查看"
-                :aria-label="`查看 ${item.name}`"
-              />
-              <UButton
-                v-if="canEdit"
-                :to="`/resume/${item.id}/edit`"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                icon="i-lucide-pencil"
-                label="编辑"
-                :aria-label="`编辑 ${item.name}`"
-              />
-            </div>
-          </li>
-        </ul>
-      </UCard>
+              <UTooltip text="编辑简历">
+                <UButton
+                  :to="access.edit ? resumePath(item.id, true) : undefined"
+                  :disabled="!access.edit"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-pencil"
+                  :aria-label="'编辑「' + item.name + '」'"
+                />
+              </UTooltip>
+            </li>
+          </ul>
+        </UCard>
+        <ResumeCareerSummary
+          v-if="latest && session"
+          :actor-id="session.userId"
+          :latest="latest"
+          :career="data.career"
+          :detail-path="resumePath(latest.id)"
+        />
+      </div>
 
-      <UCard class="self-start">
-        <template #header>
-          <h3 class="font-semibold text-highlighted">快捷入口</h3>
-        </template>
-        <nav aria-label="快捷入口" class="space-y-2">
-          <UButton
-            to="/shares"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-share-2"
-            trailing-icon="i-lucide-chevron-right"
-            block
-            :ui="{ base: 'justify-start', trailingIcon: 'ml-auto' }"
-            label="发布管理"
-          />
-          <UButton
-            to="/settings/user"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-user-round"
-            trailing-icon="i-lucide-chevron-right"
-            block
-            :ui="{ base: 'justify-start', trailingIcon: 'ml-auto' }"
-            label="个人资料"
-          />
-          <UButton
-            v-if="canEditPrintPreset"
-            to="/settings/print-config"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-printer"
-            trailing-icon="i-lucide-chevron-right"
-            block
-            :ui="{ base: 'justify-start', trailingIcon: 'ml-auto' }"
-            label="PDF 与打印预设"
-          />
-        </nav>
-      </UCard>
-    </section>
+      <section v-if="hasPermission('AiTalk.Chat:create')" aria-label="规划中的功能" class="grid gap-4 md:grid-cols-2">
+        <div
+          v-for="entry in [
+            { icon: 'i-lucide-library', title: 'RAG 知识库' },
+            { icon: 'i-lucide-sparkles', title: 'AI 简历助手' },
+          ]"
+          :key="entry.title"
+          class="flex items-center gap-2.5 rounded-xl border border-dashed border-default px-5 py-4 text-sm text-muted"
+        >
+          <UIcon :name="entry.icon" class="size-5" />
+          {{ entry.title }}
+          <UBadge class="ml-auto" size="sm" color="neutral" variant="subtle">暂未开放</UBadge>
+        </div>
+      </section>
+    </template>
   </div>
 </template>

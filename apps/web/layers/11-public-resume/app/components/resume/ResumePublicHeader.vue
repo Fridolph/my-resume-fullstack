@@ -21,6 +21,8 @@ withDefaults(
     brand: { title: string; description: string; logoText?: string; logoUrl?: string }
     /** 编辑模式开关（只有能编辑的人才会看到这个菜单项） */
     editMode?: boolean
+    canEdit: boolean
+    showDisplay: boolean
     /** 保存状态文案（就地编辑时显示"保存中… / 已保存"） */
     saveLabel?: string
   }>(),
@@ -30,7 +32,7 @@ withDefaults(
 const emit = defineEmits<{ display: []; 'update:editMode': [value: boolean]; reset: [] }>()
 defineSlots<{ 'after-display-settings'?: () => unknown }>()
 
-const { canViewDisplay, canUseAiChat } = usePermission()
+const { canUseAiChat } = usePermission()
 </script>
 
 <template>
@@ -55,7 +57,7 @@ const { canViewDisplay, canUseAiChat } = usePermission()
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <!-- 展示设置：只有看得到展示配置的人才出现（访客不渲染） -->
         <UButton
-          v-if="canViewDisplay"
+          v-if="showDisplay"
           icon="i-lucide-sliders-horizontal"
           size="xs"
           color="neutral"
@@ -80,6 +82,8 @@ const { canViewDisplay, canUseAiChat } = usePermission()
         <!-- 身份区：未登录是登录入口，已登录是用户名菜单（内含"我的简历"） -->
         <ResumeAccountMenu
           :save-label="saveLabel"
+          :can-edit="canEdit"
+          :can-reset="showDisplay"
           :edit-mode="editMode"
           @update:edit-mode="emit('update:editMode', $event)"
           @reset="emit('reset')"

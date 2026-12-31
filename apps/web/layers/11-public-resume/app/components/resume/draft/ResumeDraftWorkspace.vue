@@ -151,7 +151,9 @@ function openId() {
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">我的简历草稿</h1>
-        <p class="mt-1 text-sm text-muted">围绕目标岗位组织能力，修改将在停顿 2.5 秒后保存。</p>
+        <p class="mt-1 text-sm text-muted">
+          {{ canEdit ? '围绕目标岗位组织能力，修改将在停顿 2.5 秒后保存。' : '查看当前保存的草稿内容。' }}
+        </p>
       </div>
       <div class="flex items-center gap-3">
         <NuxtLink to="/" class="text-sm underline">查看公开效果</NuxtLink>
@@ -226,11 +228,11 @@ function openId() {
         {{ error }}。当前输入保留，可先导出备份。
       </p>
       <template v-if="document">
-        <section class="flex flex-wrap items-center gap-3">
+        <section v-if="canEdit" class="flex flex-wrap items-center gap-3">
           <label class="flex items-center gap-2 text-sm"
             >展示风格<select
               v-model="document.display.style.id"
-              :disabled="!canEdit || status === 'loading'"
+              :disabled="status === 'loading'"
               class="rounded border p-2"
             >
               <option value="minimal">极简</option>
@@ -238,7 +240,6 @@ function openId() {
               <option value="pro">精致</option>
             </select></label
           ><UButton
-            v-if="canEdit"
             :label="previewOnly ? '回到编辑' : '读者预览'"
             color="neutral"
             variant="outline"

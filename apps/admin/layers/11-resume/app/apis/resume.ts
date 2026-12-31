@@ -1,4 +1,7 @@
 import type {
+  ManagedResumePage,
+  PublishedResumePage,
+  ResumeOverview,
   ResumePdfConfig,
   ResumeDocument,
   CreateResumeDto,
@@ -10,10 +13,7 @@ import type {
 /**
  * 简历主体的读写接口（admin 侧）。
  *
- * 覆盖：列表 / 创建 / 读取草稿 / 保存草稿 / 重命名 / 删除（物理删除，无恢复入口）。
- * 仍缺**详情预览**（`/resume/:id`）—— 它要等展示层上提到共享层后再接（见 DAO-030 的下一轮计划），
- * 这里先不铺没人调的接口。web 侧另有 `resume-draft.ts`（读写本人草稿），
- * 两者用途不同（admin 管简历主体 + 内容编辑、web 负责公开展示），不合并。
+ * 本人清单、超管清单与发布清单分别只读取必要的摘要，详情和编辑复用按 ID 授权的草稿接口。
  *
  * `silent: true` + `retry: 0`：失败要落到**页面自己的错误区**（400 的字段问题需要用户逐条改；
  * 保存冲突 409 需要就地提示"另一个窗口改过"），重复提交也没有意义。401 由调用方按需跳登录。
@@ -22,6 +22,11 @@ export function createResumeApi() {
   const { $api } = useNuxtApp()
 
   return {
+    overview: () => $api<ResumeOverview>('/resume/overview', { silent: true, retry: 0 }),
+    published: (query: { page: number; pageSize: number; q?: string }) =>
+      $api<PublishedResumePage>('/resume/published', { query, silent: true, retry: 0 }),
+    managed: (query: { page: number; pageSize: number; q?: string; published?: boolean }) =>
+      $api<ManagedResumePage>('/resume/managed', { query, silent: true, retry: 0 }),
     getDefault: () => $api<ResumeDraftResponse>('/resume/default', { silent: true, retry: 0 }),
     saveDisplay: (id: number, display: ResumeDocument['display']) =>
       $api<{ display: ResumeDocument['display'] }>(`/resume/${id}/display`, {
@@ -30,7 +35,7 @@ export function createResumeApi() {
         silent: true,
         retry: 0,
       }),
-    /** 导出本人草稿；服务端再次校验所有权与文档摘要。 */
+    /** 导出获准访问的草稿，服务端再次校验归属与文档摘要。 */
     exportPdf: (id: number, documentHash: string, pdfConfig?: ResumePdfConfig) =>
       $api<Blob, 'blob'>(`/resume/${id}/pdf`, {
         method: 'POST',
@@ -39,7 +44,6 @@ export function createResumeApi() {
         silent: true,
         retry: 0,
       }),
-    /** 本人未删除的简历（概览页，**服务端分页**）；不返回正文，正文走 `getDraft` */
     /**
      * 本人简历列表（**服务端分页 + 搜索 + 筛选 + 排序**）。
      * 参数与 web 端同一套（后端 `resume-list.schema.ts` 是唯一契约源）。
@@ -58,9 +62,14 @@ export function createResumeApi() {
     create: (input: CreateResumeDto) =>
       $api<ResumeDraftResponse>('/resume', { method: 'POST', body: input, silent: true, retry: 0 }),
 
-    /** 读取本人草稿（完整文档 + 当前 revision），编辑页的入口数据 */
-    /** 设为默认展示（互斥：会取消本人其他简历的默认），返回更新后的完整列表 */
-    /** 设为默认展示；返回哪一份成了默认（列表由调用方重新拉取） */
+    /** 发布和设默认分开调用，避免默认操作意外公开草稿。 */
+    setPublished: (id: number, published: boolean) =>
+      $api<{ id: number; publishedAt: string | null }>(`/resume/${id}/publish`, {
+        method: 'PATCH',
+        body: { published },
+        silent: true,
+        retry: 0,
+      }),
     setIndexing: (id: number, indexable: boolean) =>
       $api<{ id: number; indexable: boolean }>(`/resume/${id}/indexing`, {
         method: 'PATCH',

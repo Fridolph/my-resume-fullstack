@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core'
-import { adminBrand, adminExternalNavigation, adminNavigation } from '../config/admin-navigation'
+import { adminBrand, adminExternalNavigation, buildAdminNavigation } from '../config/admin-navigation'
 
 /**
  * has-sidebar —— 通用后台布局
@@ -15,6 +15,8 @@ import { adminBrand, adminExternalNavigation, adminNavigation } from '../config/
  * `title` 会作为 Sticky Header 的标题，也支持 `breadcrumbs`。
  */
 const route = useRoute()
+const { access, canEditPreset, canUpdateAccount } = useAuthState()
+const adminNavigation = computed(() => buildAdminNavigation(access.value, canEditPreset.value, canUpdateAccount.value))
 const mobileNavigationOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const isDesktop = useMediaQuery('(min-width: 1024px)')

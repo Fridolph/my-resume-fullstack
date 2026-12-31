@@ -17,6 +17,8 @@ const props = withDefaults(
     saveLabel?: string
     /** 编辑模式开关（只对能编辑的人有意义） */
     editMode?: boolean
+    canEdit: boolean
+    canReset: boolean
   }>(),
   { saveLabel: '', editMode: true },
 )
@@ -24,7 +26,7 @@ const props = withDefaults(
 const emit = defineEmits<{ reset: []; 'update:editMode': [value: boolean] }>()
 
 const { token, user, isAuthed, signOut } = useAuthState()
-const { canEditSections, canResetConfig } = usePermission()
+const { canResetConfig } = usePermission()
 
 const loginOpen = ref(false)
 const avatar = shallowRef<string | undefined>()
@@ -65,7 +67,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
   const groups: DropdownMenuItem[][] = []
 
   // 能编辑的人才会看到"保存状态 + 编辑模式"这一组
-  if (canEditSections.value) {
+  if (props.canEdit) {
     groups.push([
       { type: 'label', label: props.saveLabel || '改动会自动保存' },
       {
@@ -81,7 +83,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
 
   tail.push({ label: '我的简历', icon: 'i-lucide-files', to: '/my-resumes' })
 
-  if (canResetConfig.value) {
+  if (props.canReset && canResetConfig.value) {
     tail.push({
       // 只会还原**展示配置**（内容与模块不动），所以文案不能再说"全部" —— 那句是假承诺
       label: '重置展示配置…',

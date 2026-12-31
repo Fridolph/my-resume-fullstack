@@ -7,6 +7,8 @@ import { createAuthApi } from '~/apis/auth'
 function toSession(identity: BackendIdentity): AuthSessionData {
   return {
     token: '',
+    roleKeys: identity.roleKeys,
+    permissionKeys: identity.permissionKeys,
     oswUserInfo: { id: identity.userId, email: identity.email ?? '', firstName: identity.nickname ?? '', lastName: '' },
     permissionList: identity.roleKeys.map((roleCode, index) => ({
       id: index,
@@ -30,7 +32,8 @@ export function useAuthState() {
   const generation = useState('auth-generation', () => 0)
   const role = computed<Role>(() => {
     if (!session.value) return 'guest'
-    const roles = session.value.permissionList.map(item => item.roleCode)
+    const roles = session.value.roleKeys ?? session.value.permissionList.map(item => item.roleCode)
+    if (roles.includes('guest')) return 'guest'
     return roleFromCode(roles.includes('super_admin') ? 'super_admin' : roles.includes('admin') ? 'admin' : roles[0])
   })
   const user = computed(() => session.value?.oswUserInfo ?? null)

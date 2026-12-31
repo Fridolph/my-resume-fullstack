@@ -248,8 +248,15 @@ export function useResumeDraft(initialId?: MaybeRefOrGetter<string | null>) {
   }
   watch(document, schedule, { deep: true, flush: 'post' })
   function restoreSelected() {
+    if (!isAuthed.value) return
+    // 账号切换与首次进入均优先加载地址指定的简历，本机历史只能补充无 ID 的入口。
+    const wanted = toValue(initialId ?? null)
+    if (wanted) {
+      void load(wanted)
+      return
+    }
     const key = storedIdKey()
-    const id = isAuthed.value && key ? localStorage.getItem(key) : null
+    const id = key ? localStorage.getItem(key) : null
     if (id) void load(id, 'stored')
   }
   watch(
@@ -273,11 +280,6 @@ export function useResumeDraft(initialId?: MaybeRefOrGetter<string | null>) {
     if (value) reauthRequired.value = false
   })
   onMounted(() => {
-    // URL 指定了 id 就加载它，否则走 localStorage 的自动恢复
-    const wanted = toValue(initialId ?? null)
-    if (wanted) {
-      void load(wanted)
-    }
     window.addEventListener('beforeunload', beforeUnload)
     restoreSelected()
   })

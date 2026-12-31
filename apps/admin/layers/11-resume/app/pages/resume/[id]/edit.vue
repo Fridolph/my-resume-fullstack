@@ -45,10 +45,13 @@ import { describeContractIssues } from '../../../utils/schema-issues'
 definePageMeta({
   layout: 'has-sidebar',
   title: '编辑简历',
-  middleware: 'auth',
+  middleware: ['auth', 'permission'],
+  roles: ['admin', 'super_admin'],
+  permissions: ['Admin.Console:view', 'Resume.Sections:edit'],
 })
 
 const route = useRoute()
+const { listPath } = useResumeOrigin()
 const toast = useToast()
 const api = createResumeApi()
 const queryCache = useQueryCache()
@@ -67,7 +70,7 @@ const {
   status: loadStatus,
   refresh: reload,
 } = await useAsyncData(
-  () => `resume-edit-${route.params.id}`,
+  () => `resume-edit-${session.value?.userId}-${route.params.id}`,
   () => api.getDraft(resumeId.value),
 )
 
@@ -332,10 +335,13 @@ async function save() {
       class="sticky top-0 z-10 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-3 border-b border-default bg-default/90 px-2 py-2 backdrop-blur lg:-mx-4 lg:px-4 3xl:-mx-6 3xl:px-6"
     >
       <p class="max-w-2xl text-xs leading-5 text-muted">
+        <strong v-if="listPath === '/manage-resumes'" class="text-highlighted"
+          >全站管理 · 修改将直接保存到原账号。</strong
+        >
         已发布简历保存后，公开页与有效分享链接在下次访问时显示最新内容。字段显示在下方单独保存。
       </p>
       <div class="flex items-center gap-2">
-        <UButton to="/resume" color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="返回" />
+        <UButton :to="listPath" color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="返回" />
         <UButton
           :loading="saving"
           :disabled="isLoading || !document || fieldsSaving || fieldsLoading || assetsUploading"

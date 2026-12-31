@@ -30,7 +30,8 @@ import ResumeAdminLoginModal from '#layers/public-resume/app/components/resume/R
 definePageMeta({ title: '我的简历' })
 
 const api = createResumeDraftApi()
-const { isAuthed } = useAuthState()
+const { isAuthed, user } = useAuthState()
+const { canEditSections: canEdit, canUseAiChat } = usePermission()
 const toast = useToast()
 
 const loginOpen = ref(false)
@@ -150,8 +151,9 @@ async function reloadList(): Promise<void> {
 
 const {
   data: listPage,
-  refresh,
   status,
+  error: listError,
+  refetch,
 } = useQuery({
   /**
    * **全部查询条件都进 key**（Owner 2026-10-19 定的口径：列表也走 colada 缓存 + 后台重新验证）。
@@ -163,7 +165,7 @@ const {
    */
   key: () => [
     ...queryKeys.resume.list(),
-    isAuthed.value ? 'auth' : 'anon',
+    String(user.value?.id ?? 'anon'),
     String(page.value),
     String(pageSize.value),
     keyword.value,
@@ -194,15 +196,19 @@ const defaultBusyId = ref<number | null>(null)
 /**
  * 设为默认展示。
  *
- * 公开页 `/` 展示的就是"默认"那一份，所以这个动作改变的是**访客看到的首页** ——
- * 对作者来说是"发布哪一份"，值得即时反馈（失败一定要提示，不能静默吞掉）。
+ * 默认简历只在当前账号内互斥，站点首页还受绑定作者限制。
  */
 async function setDefault(id: number) {
-  if (defaultBusyId.value) return
+  if (
+    !canEdit.value ||
+    defaultBusyId.value ||
+    !resumes.value.some(item => item.id === id && item.publishedAt && !item.isDefault)
+  )
+    return
   defaultBusyId.value = id
   try {
     await api.setDefault(id)
-    await refresh()
+    await reloadList()
     toast.add({ title: '已设为默认展示', description: '该简历已成为本账号的默认简历。', color: 'success' })
   } catch (problem) {
     toast.add({ title: '设置失败', description: normalizeApiError(problem).message, color: 'error' })
@@ -242,7 +248,7 @@ function starTitle(item: PublishableItem): string {
 }
 
 async function togglePublished(item: PublishableItem) {
-  if (publishBusyId.value) return
+  if (!canEdit.value || publishBusyId.value) return
   const next = !item.publishedAt
   publishBusyId.value = item.id
   try {
@@ -293,7 +299,7 @@ const SHARE_AI_QUOTA_MAX = 200
  * 不复用 —— 复用会让"这次发给谁、什么时候过期"变得说不清。
  */
 async function createShareLink(item: { id: number; name: string }): Promise<void> {
-  if (shareBusyId.value) {
+  if (!canEdit.value || shareBusyId.value) {
     return
   }
   shareBusyId.value = item.id
@@ -302,7 +308,7 @@ async function createShareLink(item: { id: number; name: string }): Promise<void
     const created = await shareApi.create(item.id, {
       expiresIn: shareExpiry[item.id] ?? SHARE_DEFAULT_EXPIRY,
       allowPdf: shareAllowPdf[item.id] ?? true,
-      aiQuota: shareAiQuota[item.id] ?? null,
+      aiQuota: canUseAiChat.value ? (shareAiQuota[item.id] ?? null) : null,
       ...(label ? { label } : {}),
     })
     shareUrls[item.id] = `${window.location.origin}/share/${created.token}`
@@ -380,12 +386,12 @@ const canSubmitRename = computed(() => {
 
 async function submitRename() {
   const target = renameTarget.value
-  if (!target || !canSubmitRename.value || renaming.value) return
+  if (!canEdit.value || !target || !canSubmitRename.value || renaming.value) return
   renaming.value = true
   try {
     await api.rename(target.id, renameDraft.value.trim())
     renameOpen.value = false
-    await refresh()
+    await reloadList()
   } catch (problem) {
     toast.add({ title: '重命名失败', description: normalizeApiError(problem).message, color: 'error' })
   } finally {
@@ -395,7 +401,7 @@ async function submitRename() {
 
 /** 新建：给一份能立刻编辑的演示文档，然后直接进工作台 */
 async function createResume() {
-  if (creating.value) return
+  if (!canEdit.value || creating.value) return
   creating.value = true
   try {
     const created = await api.create({
@@ -424,7 +430,7 @@ function removeResume(item: { id: number; name: string }) {
 
 async function confirmDelete(): Promise<void> {
   const target = deleteTarget.value
-  if (!target) {
+  if (!canEdit.value || !target) {
     return
   }
   busyId.value = target.id
@@ -451,9 +457,13 @@ function formatUpdatedAt(value: string) {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-xl font-semibold">我的简历</h1>
-        <p class="mt-1 text-sm text-muted">选一份继续编辑，或新建一份。</p>
+        <p class="mt-1 text-sm text-muted">
+          {{
+            canEdit ? '选一份继续编辑，或新建一份。' : isAuthed ? '当前账号仅可查看本人简历。' : '登录后查看本人简历。'
+          }}
+        </p>
       </div>
-      <UButton v-if="isAuthed" icon="i-lucide-plus" :loading="creating" label="新建简历" @click="createResume" />
+      <UButton v-if="canEdit" icon="i-lucide-plus" :loading="creating" label="新建简历" @click="createResume" />
     </div>
 
     <!-- 未登录：给一个入口，不把列表当错误 -->
@@ -512,8 +522,17 @@ function formatUpdatedAt(value: string) {
         <USkeleton class="h-20 w-full" />
       </div>
 
+      <UAlert
+        v-else-if="listError"
+        class="mt-6"
+        color="error"
+        title="简历读取失败"
+        :actions="[{ label: '重试', onClick: () => refetch() }]"
+      />
       <UCard v-else-if="!resumes?.length && !hasQuery" class="mt-6">
-        <p class="text-sm text-muted">还没有简历。点右上角「新建简历」开始。</p>
+        <p class="text-sm text-muted">
+          {{ canEdit ? '还没有简历。点右上角「新建简历」开始。' : '当前账号暂无可查看的简历。' }}
+        </p>
       </UCard>
 
       <!-- "筛完是空的"与"一份都没有"是两件事，文案必须分开 -->
@@ -541,7 +560,12 @@ function formatUpdatedAt(value: string) {
               </div>
 
               <div class="flex items-center gap-1">
-                <ResumeIndexingSettings :resume-id="item.id" :indexable="item.indexable" @saved="reloadList" />
+                <ResumeIndexingSettings
+                  v-if="canEdit"
+                  :resume-id="item.id"
+                  :indexable="item.indexable"
+                  @saved="reloadList"
+                />
                 <!--
                   图标语义（Owner 2026-10-19）：**line = 未生效 / fill = 已生效**。
                   用 Remix Icon（`ri:`）的成对变体，而不是 Lucide + `fill-current`：
@@ -549,7 +573,7 @@ function formatUpdatedAt(value: string) {
                   靠 CSS 填色在不同主题下可能糊成一团。
                   `UTooltip` 而不是原生 `title`：`title` 有 1s 延迟、样式不可控、触屏不可用。
                 -->
-                <UTooltip :text="publishTitle(item)">
+                <UTooltip v-if="canEdit" :text="publishTitle(item)">
                   <UButton
                     :icon="item.publishedAt ? 'ri:global-fill' : 'ri:global-line'"
                     size="xs"
@@ -560,7 +584,7 @@ function formatUpdatedAt(value: string) {
                     @click="togglePublished(item)"
                   />
                 </UTooltip>
-                <UTooltip :text="starTitle(item)">
+                <UTooltip v-if="canEdit" :text="starTitle(item)">
                   <UButton
                     :icon="item.isDefault ? 'ri:slideshow-4-fill' : 'ri:slideshow-4-line'"
                     size="xs"
@@ -597,7 +621,7 @@ function formatUpdatedAt(value: string) {
                   否则作者会以为"这个功能不存在"，而不是"我还差一步"。
                 -->
                 <MySharePopover
-                  v-if="item.publishedAt"
+                  v-if="canEdit && item.publishedAt"
                   :url="shareUrls[item.id]"
                   :generating="shareBusyId === item.id"
                   @close="resetShareDraft(item.id)"
@@ -657,7 +681,7 @@ function formatUpdatedAt(value: string) {
                       AI 轮数留空 = **不开放**（不是 0 轮）。两者对访客意义不同：
                       前者没有入口，后者有入口但立刻用完。
                     -->
-                    <UFormField label="AI 对话轮数（留空 = 不开放）" size="sm">
+                    <UFormField v-if="canUseAiChat" label="AI 对话轮数（留空 = 不开放）" size="sm">
                       <UInput
                         :model-value="aiQuotaInput(item.id)"
                         type="number"
@@ -694,7 +718,7 @@ function formatUpdatedAt(value: string) {
                     />
                   </template>
                 </MySharePopover>
-                <UTooltip v-else text="先发布才能分享">
+                <UTooltip v-else-if="canEdit" text="先发布才能分享">
                   <UButton
                     icon="i-lucide-share-2"
                     size="xs"
@@ -711,6 +735,7 @@ function formatUpdatedAt(value: string) {
                   而这三个动作的**使用频率远低于**发布、分享、★。
                 -->
                 <UDropdownMenu
+                  v-if="canEdit"
                   :items="[
                     [{ label: '重命名', icon: 'i-lucide-text-cursor-input', onSelect: () => askRename(item) }],
                     [
@@ -759,7 +784,7 @@ function formatUpdatedAt(value: string) {
         <UPagination v-model:page="page" :items-per-page="pageSize" :total="total" />
       </div>
 
-      <UModal v-model:open="renameOpen" title="重命名简历">
+      <UModal v-if="canEdit" v-model:open="renameOpen" title="重命名简历">
         <template #body>
           <UFormField label="简历名称" :hint="`${renameDraft.trim().length}/80`">
             <UInput
@@ -784,6 +809,7 @@ function formatUpdatedAt(value: string) {
 
     <!-- 删除确认：带 3 秒倒计时，防误点（与 admin 简历列表同一个组件） -->
     <ModalDeleteConfirm
+      v-if="canEdit"
       v-model:open="deleteOpen"
       title="删除这份简历？"
       :content="`「${deleteTarget?.name ?? ''}」及其全部内容会被永久删除，无法恢复。`"

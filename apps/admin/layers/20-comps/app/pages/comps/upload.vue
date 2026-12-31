@@ -11,6 +11,8 @@ import { isAbortError } from '@rs/common'
 definePageMeta({
   layout: 'has-sidebar',
   title: 'Upload',
+  middleware: ['auth', 'permission'],
+  roles: ['super_admin', 'admin', 'user'],
 })
 
 const toast = useToast()

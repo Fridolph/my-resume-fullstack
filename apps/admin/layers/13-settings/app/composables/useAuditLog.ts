@@ -58,43 +58,28 @@ function readFilters(query: Record<string, unknown>): AuditFilters {
   }
 }
 
-/** 日期选择器的值（`UInputDate` 的 `range` 模式）：只依赖 `toString()`，不引第三方类型 */
-export interface DateRangeValue {
-  start?: { toString(): string }
-  end?: { toString(): string }
-}
+/** 将日历日期转换为浏览器本地自然日的起止边界，查询包含结束日。 */
+export function toRangeBounds(range: { start?: string; end?: string }): Pick<AuditLogQuery, 'from' | 'to'> {
+  const bounds: Pick<AuditLogQuery, 'from' | 'to'> = {}
 
-/**
- * 把"用户选的日期"变成**当天的时间边界**。
- *
- * ⚠️ 这里有个必须处理的问题：日期选择器给的是 `YYYY-MM-DD`（**日历日**），
- * 而后端 `from` / `to` 是**时间点**。如果直接把两个日期都转成当天 00:00，
- * "到 10 月 16 日"会把 10 月 16 日**整天**排除掉 —— 用户会以为"今天没记录"。
- * 所以 `from` 取当天起、`to` 取当天末（本地时区，符合用户对"哪一天"的直觉）。
- */
-export function toRangeBounds(range: DateRangeValue | null | undefined, filter: AuditLogQuery): AuditLogQuery {
-  if (!range) return filter
-
-  const start = range.start?.toString()
-  const end = range.end?.toString()
-
-  if (start) {
-    const date = new Date(`${start}T00:00:00`)
-    if (!Number.isNaN(date.getTime())) filter.from = date.toISOString()
+  if (range.start) {
+    const date = new Date(`${range.start}T00:00:00`)
+    if (!Number.isNaN(date.getTime())) bounds.from = date.toISOString()
   }
 
-  if (end) {
-    const date = new Date(`${end}T23:59:59.999`)
-    if (!Number.isNaN(date.getTime())) filter.to = date.toISOString()
+  if (range.end) {
+    const date = new Date(`${range.end}T23:59:59.999`)
+    if (!Number.isNaN(date.getTime())) bounds.to = date.toISOString()
   }
 
-  return filter
+  return bounds
 }
 
 export function useAuditLog() {
   const route = useRoute()
   const router = useRouter()
   const api = createAuditApi()
+  const { session } = useAuthState()
 
   const filters = computed(() => readFilters(route.query as Record<string, unknown>))
   const page = computed(() => {
@@ -109,9 +94,13 @@ export function useAuditLog() {
    */
   const query = computed<AuditLogQuery>(() => ({ ...filters.value, page: page.value, pageSize }))
 
-  const { data, status, error, refresh } = useAsyncData('admin-audit-logs', () => api.list(query.value), {
-    watch: [query],
-  })
+  const { data, status, error, refresh } = useAsyncData(
+    () => `admin-audit-logs:${session.value?.userId}`,
+    () => api.list(query.value),
+    {
+      watch: [query],
+    },
+  )
 
   const items = computed<AuditLogRow[]>(() => data.value?.items ?? [])
   const total = computed(() => data.value?.total ?? 0)

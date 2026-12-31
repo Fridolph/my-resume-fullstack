@@ -22,7 +22,7 @@ definePageMeta({ middleware: ['auth'], title: '个人资料' })
 
 const api = createUserApi()
 const toast = useToast()
-const { syncProfileIdentity } = useAuthState()
+const { session, syncProfileIdentity, canUpdateAccount } = useAuthState()
 const { hasPermission } = usePermission()
 
 const {
@@ -30,7 +30,10 @@ const {
   error: readError,
   status: profileStatus,
   refresh,
-} = await useAsyncData('admin:user:me', () => api.getMe())
+} = await useAsyncData(
+  () => `admin:user:me:${session.value?.userId}`,
+  () => api.getMe(),
+)
 
 if (profile.value) syncProfileIdentity(profile.value)
 
@@ -91,7 +94,7 @@ function mapServerError(problem: unknown): void {
 }
 
 async function save(): Promise<void> {
-  if (saving.value || avatarUploading.value || reading.value) {
+  if (!canUpdateAccount.value || saving.value || avatarUploading.value || reading.value) {
     return
   }
   clearErrors()
@@ -152,7 +155,7 @@ const avatarSaveError = shallowRef('')
  * 只消费头像与更新时间，普通字段的已知基线和当前编辑都保持原值。
  */
 async function persistAvatar(): Promise<void> {
-  if (!pendingAvatarUrl.value || !profile.value) return
+  if (!canUpdateAccount.value || !pendingAvatarUrl.value || !profile.value) return
   try {
     const updated = await api.updateMe({ avatar: pendingAvatarUrl.value })
     profile.value = { ...profile.value, avatar: updated.avatar, updatedAt: updated.updatedAt }
@@ -170,7 +173,15 @@ async function persistAvatar(): Promise<void> {
  * 重试仅发送 avatar PATCH，沿用上传/关联互斥状态；普通输入仍允许继续编辑。
  */
 async function retryAvatarSave(): Promise<void> {
-  if (avatarUploading.value || saving.value || reading.value || !profile.value || !pendingAvatarUrl.value) return
+  if (
+    !canUpdateAccount.value ||
+    avatarUploading.value ||
+    saving.value ||
+    reading.value ||
+    !profile.value ||
+    !pendingAvatarUrl.value
+  )
+    return
   avatarUploading.value = true
   try {
     await persistAvatar()
@@ -187,7 +198,7 @@ async function retryAvatarSave(): Promise<void> {
  */
 async function onAvatarPicked(value: File | null | undefined): Promise<void> {
   const file = value
-  if (!file || avatarUploading.value || saving.value || reading.value || !profile.value) {
+  if (!canUpdateAccount.value || !file || avatarUploading.value || saving.value || reading.value || !profile.value) {
     return
   }
   avatarUploading.value = true
@@ -216,7 +227,9 @@ const displayName = computed(
 <template>
   <div class="flex max-w-2xl flex-col gap-6">
     <div>
-      <h1 class="text-xl font-semibold tracking-tight text-highlighted">个人资料</h1>
+      <h1 class="flex items-center gap-2 text-xl font-semibold tracking-tight text-highlighted">
+        个人资料 <UBadge v-if="!canUpdateAccount" color="neutral" variant="subtle" label="只读" />
+      </h1>
       <p class="mt-2 text-sm text-muted">头像、用户名、邮箱与手机号。用户名 / 邮箱 / 手机号在系统内唯一。</p>
     </div>
 
@@ -242,7 +255,7 @@ const displayName = computed(
           <UFileUpload
             v-model="avatarFiles"
             accept="image/png,image/jpeg"
-            :disabled="avatarUploading || saving || reading || !profile"
+            :disabled="!canUpdateAccount || avatarUploading || saving || reading || !profile"
             :loading="avatarUploading"
             label="点击或拖入图片以更换头像"
             hint="支持 PNG / JPEG"
@@ -257,7 +270,7 @@ const displayName = computed(
               color="neutral"
               variant="outline"
               :loading="avatarUploading"
-              :disabled="avatarUploading || saving || reading || !profile"
+              :disabled="!canUpdateAccount || avatarUploading || saving || reading || !profile"
               @click="retryAvatarSave"
             />
           </div>
@@ -270,7 +283,7 @@ const displayName = computed(
         <UFormField label="用户名" name="username" :error="fieldErrors.username" hint="3–32 位，中文/字母/数字/下划线">
           <UInput
             v-model="form.username"
-            :disabled="saving || reading || !profile"
+            :disabled="!canUpdateAccount || saving || reading || !profile"
             placeholder="例如：yuying"
             class="w-full"
           />
@@ -279,7 +292,7 @@ const displayName = computed(
         <UFormField label="昵称" name="nickname" :error="fieldErrors.nickname" hint="留空则显示用户名">
           <UInput
             v-model="form.nickname"
-            :disabled="saving || reading || !profile"
+            :disabled="!canUpdateAccount || saving || reading || !profile"
             placeholder="例如：阿英"
             class="w-full"
           />
@@ -288,7 +301,7 @@ const displayName = computed(
         <UFormField label="邮箱" name="email" :error="fieldErrors.email" hint="已有邮箱暂不支持清空">
           <UInput
             v-model="form.email"
-            :disabled="saving || reading || !profile"
+            :disabled="!canUpdateAccount || saving || reading || !profile"
             type="email"
             placeholder="you@example.com"
             class="w-full"
@@ -298,7 +311,7 @@ const displayName = computed(
         <UFormField label="手机号" name="phone" :error="fieldErrors.phone">
           <UInput
             v-model="form.phone"
-            :disabled="saving || reading || !profile"
+            :disabled="!canUpdateAccount || saving || reading || !profile"
             placeholder="例如：13800138000"
             class="w-full"
           />
@@ -307,11 +320,16 @@ const displayName = computed(
         <p v-if="formError" role="alert" class="text-sm text-error">{{ formError }}</p>
 
         <div class="flex justify-end">
-          <UButton type="submit" :loading="saving" :disabled="avatarUploading || reading || !profile" label="保存" />
+          <UButton
+            type="submit"
+            :loading="saving"
+            :disabled="!canUpdateAccount || avatarUploading || reading || !profile"
+            label="保存"
+          />
         </div>
       </UForm>
     </UCard>
 
-    <ProfileResumeBrand v-if="profile && hasPermission('Resume.Display:edit')" />
+    <ProfileResumeBrand v-if="profile && canUpdateAccount && hasPermission('Resume.Display:edit')" />
   </div>
 </template>

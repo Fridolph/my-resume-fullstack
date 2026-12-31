@@ -1,3 +1,4 @@
+import { resumeAccess } from '@rs/common'
 import { PERMISSIONS, rolePermissions } from '~/config/permissions'
 import { useAuthState } from './useAuthState'
 
@@ -7,27 +8,30 @@ import { useAuthState } from './useAuthState'
  * 三档语义（见 `config/permissions.ts`）：无 `view` → 不展示；有 `view` 无 `edit` → 展示但不可操作；
  * `view` + `edit` → 完整操作。所以每个能力**成对**导出 `canViewXxx` / `canEditXxx`。
  *
- * 数据来源：后端 `permissionList[].permissionPermitKeys`（`flatMap` 合并多组）；
- * 登录身份仅使用后端权限并叠加游客浏览能力，空权限不会提升为角色预设。
+ * 登录身份的写权限只取真实会话。匿名访客的本机外观偏好不会授予登录账号写入权限。
  */
 export function usePermission() {
   const { session, role } = useAuthState()
 
   const permissionKeys = computed<readonly string[]>(() => {
-    /**
-     * ⚠️ **优先读 `permissionKeys`**：那是后端 `/auth/info` 真正返回的字段
-     *（`{ roleKeys, permissionKeys }`）。`permissionList[].permissionPermitKeys` 是旧客户端的
-     * 形状，后端**从不返回** —— 只读它的话，`fromBackend` 恒为空，
-     * 于是 `canEditSections` 等判断永远为 false。
-     *
-     * 症状：公开页的就地编辑对**任何身份**都不可用（编辑开关不出现、改了也不保存），
-     * 而页面上没有任何报错 —— 看起来像"保存坏了"。
-     * 旧形状保留为兜底，等旧客户端彻底下线再删。
-     */
-    const legacy = session.value?.permissionList?.flatMap(item => item.permissionPermitKeys ?? []) ?? []
-    const fromBackend = session.value?.permissionKeys?.length ? session.value.permissionKeys : legacy
-
-    return session.value ? [...new Set([...rolePermissions('guest'), ...fromBackend])] : rolePermissions(role.value)
+    const current = session.value
+    if (!current) return rolePermissions('guest')
+    const keys = current.permissionKeys ?? current.permissionList.flatMap(item => item.permissionPermitKeys ?? [])
+    if (role.value === 'guest') {
+      return keys.filter(key => key === PERMISSIONS.resumeView || key === PERMISSIONS.adminConsole)
+    }
+    // 后端用 Display:edit 管理整组外观。布局、主题的只读和本地开关属于 Web 的展示层。
+    if (!keys.includes(PERMISSIONS.displayEdit)) return keys
+    return [
+      ...new Set([
+        ...keys,
+        PERMISSIONS.displayView,
+        PERMISSIONS.themeView,
+        PERMISSIONS.themeEdit,
+        PERMISSIONS.themeCustomView,
+        PERMISSIONS.sectionsView,
+      ]),
+    ]
   })
 
   /**
@@ -74,9 +78,18 @@ export function usePermission() {
   const canViewSections = computed(() => hasPermission(PERMISSIONS.sectionsView))
   /** 第三档：能点但可能被拒（`edit` 隐含 `interact`） */
   const canInteractSections = computed(() => hasAnyPermission([PERMISSIONS.sectionsInteract, PERMISSIONS.sectionsEdit]))
-  const canEditSections = computed(() => hasPermission(PERMISSIONS.sectionsEdit))
+  const canEditSections = computed(() => {
+    const current = session.value
+    return Boolean(
+      current &&
+      resumeAccess({
+        roleKeys: current.roleKeys ?? current.permissionList.map(item => item.roleCode),
+        permissionKeys: permissionKeys.value,
+      }).edit,
+    )
+  })
   const canResetConfig = computed(() => hasPermission(PERMISSIONS.configDelete))
-  const canViewAiChat = computed(() => hasPermission(PERMISSIONS.aiChatView))
+  const canViewAiChat = computed(() => hasAnyPermission([PERMISSIONS.aiChatView, PERMISSIONS.aiChatCreate]))
   const canUseAiChat = computed(() => hasPermission(PERMISSIONS.aiChatCreate))
   const canAccessAdmin = computed(() => hasPermission(PERMISSIONS.adminConsole))
 

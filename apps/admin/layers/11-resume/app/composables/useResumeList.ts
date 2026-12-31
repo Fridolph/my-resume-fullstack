@@ -25,6 +25,7 @@ export type ResumeListSortKey = 'updatedAt' | 'createdAt' | 'name'
 
 export function useResumeList() {
   const api = createResumeApi()
+  const { session } = useAuthState()
 
   /**
    * 页码与**全部查询条件**都进 query key：colada 按 key 缓存，
@@ -79,6 +80,8 @@ export function useResumeList() {
   const { data, status, error, refresh } = useQuery({
     key: () => [
       ...queryKeys.resume.list(),
+      'mine',
+      session.value?.userId ?? '',
       String(page.value),
       String(pageSize.value),
       keyword.value,
@@ -95,6 +98,13 @@ export function useResumeList() {
         sort: sort.value,
         order: order.value,
       }),
+  })
+
+  // 删除或发布筛选中的最后一条记录后，退到仍有内容的末页。
+  watch(data, result => {
+    if (result && result.page === page.value) {
+      page.value = Math.min(page.value, Math.max(1, Math.ceil(result.total / result.pageSize)))
+    }
   })
 
   /** 有任一条件生效时才显示"清除" —— 否则是个永远无意义的按钮 */

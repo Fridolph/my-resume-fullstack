@@ -1,34 +1,18 @@
 <script setup lang="ts">
-import ResumeIndexingSettings from '../../components/ResumeIndexingSettings.vue'
 import type { TableColumn } from '@nuxt/ui'
-import { useQueryCache } from '@pinia/colada'
-import { normalizeApiError, resolveApiErrorMessage, type ResumeSummary } from '@rs/common'
-import { queryKeys } from '~/lib/query-keys'
-import { createResumeApi } from '../../apis/resume'
+import type { ResumeSummary } from '@rs/common'
 import MyDataTable from '#layers/ui/app/components/MyDataTable.vue'
+import { formatResumeTime as formatUpdatedAt } from '../../utils/resume-time'
+import ResumeEntryActions from '../../components/ResumeEntryActions.vue'
 
-/**
- * 简历概览（`/resume`）。
- *
- * 这一页回答"我有哪些简历"，并提供两件管理动作：**进编辑页**、**删除**。
- * 两种呈现（卡片 / 列表）只是同一份数据的两种排布，操作项完全一致。
- *
- * 布局用后台通用的 `has-sidebar`，**不叠 settings 那样的二级侧栏**（只有一项入口，加了反而多一层点击）。
- *
- * ⚠️ 「查看详情」图标不在这里：详情预览要用公开站的展示层，而那套组件属 web 的 layer
- * （按分层约定 admin 不能直接引用）。它要先上提到 `packages/ui` 才能接，见 DAO-030 的下一轮计划 ——
- * 在那之前不放一个点了没去处的按钮。
- */
+/** 本人简历的两种视图共用操作组件。跨账号管理仅由全站清单提供。 */
 definePageMeta({
   layout: 'has-sidebar',
-  title: '简历',
+  title: '我的简历',
   middleware: 'auth',
 })
 
-const toast = useToast()
-const api = createResumeApi()
-const queryCache = useQueryCache()
-const { signOut } = useAuthState()
+const { access } = useAuthState()
 const {
   summaries,
   total,
@@ -110,92 +94,8 @@ const isLoading = computed(() => status.value === 'pending')
 const hasError = computed(() => status.value === 'error')
 const isEmpty = computed(() => status.value === 'success' && summaries.value.length === 0)
 
-/**
- * 显式给出日期格式，不用 `toLocaleString()` 的默认选项：
- * 默认值在 SSR（Node）与浏览器之间可能不同步，会造成 hydration 警告。
- */
-function formatUpdatedAt(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return '—'
-  }
-
-  return date.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-// ── 删除（物理删除，无恢复入口）──────────────────────────────────────
-const deleteOpen = ref(false)
-const deleteTarget = ref<ResumeSummary | null>(null)
-
-/**
- * 设为默认展示。
- *
- * 接口返回**更新后的完整列表**（互斥结果由服务端在一事务里算好），所以这里整体替换，
- * 不用本地猜"另一份现在是 true 还是 false" —— 少一处可能与服务端不一致的判断。
- */
-async function setDefault(id: number) {
-  try {
-    await api.setDefault(id)
-    await refresh()
-  } catch (problem) {
-    toast.add({ title: '设置失败', description: resolveApiErrorMessage(normalizeApiError(problem)), color: 'error' })
-  }
-}
-
-/** 卡片整卡可点 → 进只读详情（键盘用户走标题链接，这里只是鼠标增强） */
-async function openDetail(id: number) {
-  await navigateTo(`/resume/${id}`)
-}
-
-function askDelete(item: ResumeSummary) {
-  deleteTarget.value = item
-  deleteOpen.value = true
-}
-
-/**
- * 二次确认之后才真的删除。
- *
- * 后端是**物理删除**（简历不留软删痕迹，见 DAO-033）：所以文案必须如实说"无法恢复"，
- * 不能含糊成"从列表移除" —— 那会让用户以为还能找回来。
- * 删完让列表缓存失效，避免返回时还看到已删的那份。
- */
-async function confirmDelete() {
-  const target = deleteTarget.value
-  if (!target) {
-    return
-  }
-
-  try {
-    await api.remove(target.id)
-    await queryCache.invalidateQueries({ key: queryKeys.resume.list() })
-    toast.add({
-      title: '已删除',
-      description: `「${target.name}」及其内容已删除。`,
-      color: 'success',
-      icon: 'i-lucide-trash-2',
-    })
-  } catch (problem) {
-    const normalized = normalizeApiError(problem)
-    if (normalized.code === 401) {
-      signOut()
-      await navigateTo('/login')
-      return
-    }
-    toast.add({
-      title: '删除失败',
-      description: resolveApiErrorMessage(normalized),
-      color: 'error',
-      icon: 'i-lucide-circle-alert',
-    })
-  } finally {
-    deleteTarget.value = null
-  }
+function openDetail(id: number) {
+  return navigateTo(`/resume/${id}`)
 }
 </script>
 
@@ -204,7 +104,11 @@ async function confirmDelete() {
     <header class="flex flex-wrap items-center justify-between gap-4">
       <!-- 页面标题由布局的页头按 `route.meta.title` 渲染，这里不再重复写一遍，直接给说明与操作 -->
       <p class="max-w-2xl text-sm leading-6 text-muted">
-        这里是你名下的简历：点标题看只读预览，进编辑页改内容。新建后也可在公开站的草稿工作台继续补充。
+        {{
+          access.edit
+            ? '发布后才能设为本账号的默认简历。公开地址和分享链接可在发布管理中查看。'
+            : '当前账号为只读体验，可查看本人简历。'
+        }}
       </p>
 
       <div class="flex items-center gap-2">
@@ -222,7 +126,12 @@ async function confirmDelete() {
           />
         </div>
 
-        <UButton to="/resume/new" icon="i-lucide-plus" label="新建简历" />
+        <UButton
+          :to="access.edit ? '/resume/new' : undefined"
+          :disabled="!access.edit"
+          icon="i-lucide-plus"
+          label="新建简历"
+        />
       </div>
     </header>
 
@@ -235,12 +144,28 @@ async function confirmDelete() {
       <UInput
         v-model="q"
         icon="i-lucide-search"
+        maxlength="80"
+        aria-label="搜索简历名称"
         placeholder="搜索简历名称（回车立即搜索）"
         class="w-full sm:w-56"
         @keydown.enter.prevent="applySearchNow"
       />
-      <USelect v-model="published" :items="PUBLISHED_OPTIONS" value-key="value" label-key="label" class="w-32" />
-      <USelect v-model="sort" :items="SORT_OPTIONS" value-key="value" label-key="label" class="w-36" />
+      <USelect
+        v-model="published"
+        :items="PUBLISHED_OPTIONS"
+        value-key="value"
+        label-key="label"
+        class="w-32"
+        aria-label="发布状态"
+      />
+      <USelect
+        v-model="sort"
+        :items="SORT_OPTIONS"
+        value-key="value"
+        label-key="label"
+        class="w-36"
+        aria-label="排序方式"
+      />
       <UButton
         v-if="hasQuery"
         color="neutral"
@@ -266,6 +191,7 @@ async function confirmDelete() {
       icon="i-lucide-circle-alert"
       title="简历列表加载失败"
       :description="error?.message ?? '请稍后重试'"
+      :actions="[{ label: '重试', onClick: () => refresh() }]"
     />
 
     <!-- 空态 -->
@@ -274,11 +200,24 @@ async function confirmDelete() {
         <span class="grid size-12 place-items-center rounded-2xl bg-elevated text-muted">
           <UIcon name="i-lucide-file-plus-2" class="size-6" />
         </span>
-        <p class="text-sm font-medium text-highlighted">还没有简历</p>
+        <p class="text-sm font-medium text-highlighted">{{ hasQuery ? '没有符合条件的简历' : '还没有简历' }}</p>
         <p class="max-w-md text-sm text-muted">
-          从空白开始填一份：只填姓名也能创建，服务端会补成结构完整的草稿，其余内容随时再补。
+          {{
+            hasQuery
+              ? '请更换关键词或清除筛选条件。'
+              : access.edit
+                ? '新建时填写姓名即可保存，其他内容可以稍后补充。'
+                : '当前账号暂无可查看的简历。'
+          }}
         </p>
-        <UButton class="mt-1" to="/resume/new" icon="i-lucide-plus" label="新建简历" />
+        <UButton
+          v-if="!hasQuery"
+          class="mt-1"
+          :to="access.edit ? '/resume/new' : undefined"
+          :disabled="!access.edit"
+          icon="i-lucide-plus"
+          label="新建简历"
+        />
       </div>
     </UCard>
 
@@ -295,7 +234,14 @@ async function confirmDelete() {
           <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
             <UIcon name="i-lucide-file-text" class="size-5" />
           </span>
-          <UBadge color="neutral" variant="subtle" :label="`rev ${item.revision}`" />
+          <div class="flex flex-wrap items-center gap-1">
+            <UBadge
+              :color="item.publishedAt ? 'success' : 'neutral'"
+              variant="subtle"
+              :label="item.publishedAt ? '已发布' : '未发布'"
+            />
+            <UBadge color="neutral" variant="subtle" :label="`rev ${item.revision}`" />
+          </div>
         </div>
 
         <div class="mt-4 flex items-center gap-1.5">
@@ -311,44 +257,7 @@ async function confirmDelete() {
         </div>
         <p class="mt-1 text-xs text-muted">{{ item.locale }} · 更新于 {{ formatUpdatedAt(item.updatedAt) }}</p>
 
-        <div class="mt-4 flex flex-wrap items-center gap-1 border-t border-default pt-3">
-          <ResumeIndexingSettings :resume-id="item.id" :indexable="item.indexable" @saved="refresh" />
-          <UButton
-            icon="i-lucide-star"
-            size="xs"
-            color="neutral"
-            :variant="item.isDefault ? 'soft' : 'ghost'"
-            :disabled="item.isDefault"
-            :label="item.isDefault ? '默认展示' : '设为默认'"
-            @click.stop="setDefault(item.id)"
-          />
-          <UButton
-            :to="`/resume/${item.id}`"
-            icon="i-lucide-eye"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            label="查看"
-            @click.stop
-          />
-          <UButton
-            :to="`/resume/${item.id}/edit`"
-            icon="i-lucide-pencil"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            label="编辑"
-            @click.stop
-          />
-          <UButton
-            icon="i-lucide-trash-2"
-            size="xs"
-            color="error"
-            variant="ghost"
-            label="删除"
-            @click.stop="askDelete(item)"
-          />
-        </div>
+        <ResumeEntryActions :item="item" class="mt-4 border-t border-default pt-3" />
       </UCard>
     </div>
 
@@ -383,6 +292,12 @@ async function confirmDelete() {
             >
               {{ row.original.name }}
             </NuxtLink>
+            <UBadge
+              size="sm"
+              :color="row.original.publishedAt ? 'success' : 'neutral'"
+              variant="subtle"
+              :label="row.original.publishedAt ? '已发布' : '未发布'"
+            />
           </div>
         </template>
 
@@ -399,54 +314,7 @@ async function confirmDelete() {
         </template>
 
         <template #actions-cell="{ row }">
-          <div class="flex items-center justify-end gap-1">
-            <ResumeIndexingSettings :resume-id="row.original.id" :indexable="row.original.indexable" @saved="refresh" />
-            <!--
-              纯图标按钮**必须**有 tooltip（Owner 2026-10-19）：没有文案时用户只能靠猜。
-              用 `UTooltip` 而不是原生 `title` —— `title` 延迟 1s、样式不可控、触屏没有。
-              默认星：**空心 = 未生效、实心 = 已生效**（Lucide 无 filled 变体，用 `fill-current` 填）。
-            -->
-            <UTooltip text="设为本账号的默认简历">
-              <UButton
-                icon="i-lucide-star"
-                size="xs"
-                color="neutral"
-                :variant="row.original.isDefault ? 'soft' : 'outline'"
-                :class="row.original.isDefault ? 'fill-current' : ''"
-                :disabled="row.original.isDefault"
-                :aria-label="row.original.isDefault ? '已是默认展示' : `把「${row.original.name}」设为默认展示`"
-                @click="setDefault(row.original.id)"
-              />
-            </UTooltip>
-            <UTooltip text="查看（只读预览）">
-              <UButton
-                :to="`/resume/${row.original.id}`"
-                icon="i-lucide-eye"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                :aria-label="`查看「${row.original.name}」`"
-              />
-            </UTooltip>
-            <UTooltip text="编辑">
-              <UButton
-                :to="`/resume/${row.original.id}/edit`"
-                icon="i-lucide-pencil"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                :aria-label="`编辑「${row.original.name}」`"
-              />
-            </UTooltip>
-            <UButton
-              icon="i-lucide-trash-2"
-              size="xs"
-              color="error"
-              variant="ghost"
-              :aria-label="`删除「${row.original.name}」`"
-              @click="askDelete(row.original)"
-            />
-          </div>
+          <ResumeEntryActions :key="row.original.id" :item="row.original" compact />
         </template>
       </MyDataTable>
     </UCard>
@@ -467,15 +335,5 @@ async function confirmDelete() {
       </div>
       <UPagination v-model:page="page" :items-per-page="pageSize" :total="total" :ui="{ list: 'flex-wrap' }" />
     </div>
-
-    <ModalDeleteConfirm
-      v-model:open="deleteOpen"
-      title="删除这份简历？"
-      :content="`「${deleteTarget?.name ?? ''}」及其全部内容会被永久删除，无法恢复。`"
-      confirm-text="删除"
-      cancel-text="取消"
-      :cooldown="3"
-      :confirm="confirmDelete"
-    />
   </div>
 </template>
