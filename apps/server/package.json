@@ -30,6 +30,7 @@
     "test:resume:pdf:config:isolated": "bash scripts/test-pdf-config-isolated.sh"
   },
   "dependencies": {
+    "@casl/ability": "^7.1.4",
     "@nestjs/common": "^12.1.2",
     "@nestjs/config": "^12.0.1",
     "@nestjs/core": "^12.1.2",

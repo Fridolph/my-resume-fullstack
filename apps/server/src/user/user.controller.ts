@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common'
 import {
   createUserSchema,
   changePasswordSchema,
@@ -13,9 +13,10 @@ import {
   type UsersDto,
 } from './dto/user.schema'
 import { UserService } from './user.service'
-import { UserCreationGuard } from './user-creation.guard'
+import { Authorize } from '../auth/casl.guard'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
 import { TraceId } from '../common/decorators/trace-id.decorator'
+import { API_ERROR_CODES } from '../common/error-codes'
 import type { AuthUser } from '../common/http-context'
 
 /**
@@ -72,7 +73,7 @@ export class UserController {
   /**
    * 创建用户。
    *
-   * 全局 JWT Guard 认证、UserCreationGuard 授权，再由 schema 校验创号输入。
+   * 全局 JWT Guard 恢复身份，CASL 验证超管与创号权限，再由 schema 校验创号输入。
    * Controller 只负责 HTTP 接入，角色查询、哈希与原子写入由 Service 完成。
    * POST 保留 201，返回数据由全局响应 Interceptor 包装，不拼另一套响应。
    *
@@ -80,7 +81,11 @@ export class UserController {
    * 二者都来自服务端上下文（`req.user` / `req.traceId`），不接受客户端传入。
    */
   @Post()
-  @UseGuards(UserCreationGuard)
+  @Authorize({
+    operation: ['create', 'Settings.Users'],
+    message: '仅超级管理员可创建用户',
+    errorCode: API_ERROR_CODES.USER_CREATE_FORBIDDEN,
+  })
   create(
     @Body({ schema: createUserSchema }) createUserDto: CreateUserDto,
     @CurrentUser() currentUser: AuthUser,

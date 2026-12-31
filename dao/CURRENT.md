@@ -2,7 +2,7 @@
 
 基础产品逐项推进见 [Issue 索引](../docs/dev/15_基础产品完善_Issue与推进顺序.md)。
 
-- [`DAO-075` CASL 账号授权试点](./tasks/DAO-075-CASL账号授权试点.md) · `planned`，待确认角色语义和样例数据范围后接入首个账号策略。
+- [`DAO-075` CASL 账号授权试点](./tasks/DAO-075-CASL账号授权试点.md) · `self-tested`，首个账号创建策略完成隔离验证。
 
 - [`DAO-038` 公开站展示与发布](./tasks/DAO-038-公开站展示与发布.md) —— `self-tested`（**当前主线**；已实现并机器验证，待 Owner 桌面/移动端意图验收）：`/` 公开默认简历、`/resume/:id` 公开指定简历、作者侧整体迁到 `/my-resumes`、后端两个 `@Public()` 只读接口。**发布口径**：本轮"发布 = 能在 web 端被访问"，`isDefault`（★）即信号，**不做快照**。同轮附带：web 富文本工具栏、admin 自定义模块 CURD、admin 基础模块折叠面板。
 

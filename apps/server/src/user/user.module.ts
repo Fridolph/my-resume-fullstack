@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common'
 import { AuditModule } from '../audit/audit.module'
 import { UserController } from './user.controller'
 import { UserService } from './user.service'
-import { UserCreationGuard } from './user-creation.guard'
 
 /**
  * 用户模块依赖声明。
@@ -14,6 +13,6 @@ import { UserCreationGuard } from './user-creation.guard'
 @Module({
   imports: [AuditModule],
   controllers: [UserController],
-  providers: [UserService, UserCreationGuard],
+  providers: [UserService],
 })
 export class UserModule {}
