@@ -52,19 +52,29 @@ OpenAPI 的 schema 与查询参数可用 `pnpm --silent --filter @rs/server docs
 - 简历业务总设计：[简历系统核心设计](./docs/dev/03_简历系统_核心设计.md) 记录多份简历、模块编排、个人能力、编辑入口、版本发布与分享；后续专题从该入口展开，已采用方向与待确认项分别标注，当前不代表表结构或功能已实装。
 - 简历模块按 [AGENTS.md §3.3](./AGENTS.md#33-单-task-全栈闭环开发模式) 逐 Task 完成设计、后端、前端、联调、验证和交付；首个专题为 [个人能力字段与内容结构](./docs/dev/04_简历系统_个人能力字段与内容结构.md)。
 
-### 用户创建接口
+### 账号与权限
 
-`apps/server/src/user` 按 `dto/`、controller、service、module 平级组织，已实现 `POST /api/user` 与 `PATCH /api/user/:id`。超级管理员可创建 `admin/user`；资料修改只允许 nickname/avatar，普通用户和管理员只能修改本人，超管可修改他人。其他 CRUD 保留学习模板。认证已使用数据库账号，新账号可调用现有登录接口。Repository 仅在查询复杂或需要复用时引入。
+`apps/server/src/user` 按 DTO、Controller、Service 和 Module 分层。登录支持用户名或邮箱。Nest Passport 的 JWT Strategy 在验签后每次从 PostgreSQL 恢复当前身份与权限。全局 Guard 保留 `@Public()` 和统一错误码。CASL 在路由入口判断业务动作，Service 根据资源归属、账号状态和版本校验具体请求。详见 [CASL 账号授权设计](./docs/server/13_CASL账号授权_设计.md)。
 
-本轮新增用户资料可空列及 `super_admin` 角色预设，提供迁移和 seed 源码，未执行数据库操作或验证。运行前由 Owner 完成迁移、Prisma Client 生成与角色初始化；请求示例、步骤和学习说明见 [用户模块业务讨论](./docs/server/02_用户模块_业务讨论模板.md)。
+- `POST /api/user` 只允许同时具备 `super_admin` 角色和 `Settings.Users:create` 权限的操作者创建账号。目标角色可选 `admin`、`user`、`guest`。角色变更时 `guest` 必须单独分配，HTTP 接口不授予超管。
+- `GET /api/user/me` 读取本人资料。可写账号通过 `PATCH /api/user/me` 更新资料。用户查询、密码修改、会话撤销、角色变更和软删除按各自授权执行。接口与示例见 [OpenAPI](./docs/server/openapi.json)。
+- 已有库仅按需同步角色与权限关联。先核对目标库和备份，验证独立超管可以登录并读取审计，再撤销旧管理权限和旧会话。此次授权调整无需改表，勿在存量库执行全量 seed。
 
-身份和数据边界见 [CASL 账号授权设计](./docs/server/13_CASL账号授权_设计.md)。登录型 guest 可浏览本人简历与资料，不能编辑、管理分享、上传或使用 AI。admin 可独立管理自己的简历和发布，审计仅对具备权限的 super_admin 开放。存量库仅按需同步角色和授权，勿使用全量 seed 覆盖授权。
+创建账号时用户名或邮箱至少提供一个，公开注册尚未开放。背景见 [用户模块讨论](./docs/server/02_用户模块_业务讨论模板.md)、[超管创号与邮箱登录](./docs/server/04_账号创建与登录_业务讨论.md) 和 [用户修改与删除](./docs/server/05_用户修改与删除_业务讨论.md)。
 
-当前支持 username 或 email 登录、nickname 昵称、cuid 身份；创建用户时 username/email 至少填写一个。当前请求、seed 与 Apifox 操作以 [超管创号与邮箱登录](./docs/server/04_账号创建与登录_业务讨论.md) 为准，旧讨论记录仅供学习回顾。公开注册尚未开放。
+### 管理端的简历范围
 
-资料修改与软删除已实装，等待 Owner 人工验证；密码和查询接口后续逐方法推进。已确认的权限边界、伪代码与 Apifox 清单见 [用户修改与删除业务讨论](./docs/server/05_用户修改与删除_业务讨论.md)。
+| 入口 | 超级管理员 | 管理员 | 登录型只读体验 |
+| --- | --- | --- | --- |
+| `/` 工作台 | 全站概览 | 本人概览 | 本人概览 |
+| `/resume` 我的简历 | 管理本人简历 | 管理本人简历 | 只读本人简历 |
+| `/shares` 发布管理 | 全站已发布简历与分享管理 | 查看全站已发布简历，仅管理本人的发布和分享 | 无入口 |
+| `/manage-resumes` 全站简历管理 | 按账号、昵称、简历名、发布状态筛选并管理 | 无入口 | 无入口 |
+| `/audit` 审计 | 需具备 `Audit.Log:view` | 无入口 | 无入口 |
 
-鉴权采用 Nest Passport 集成：`@nestjs/jwt` 签发令牌，`passport-jwt` 提取 Bearer token、验签与检查过期，JwtStrategy 查询当前数据库身份；全局 Guard 保留 `@Public()` 和统一错误码。每次请求恢复当前角色权限，不启用服务器 session。
+表中为默认授权，服务端仍逐次校验权限。登录型 `guest` 在 Admin 的写操作禁用，在 Web 隐藏编辑、分享管理和 AI 入口。匿名访问限公开或获准分享的内容。原有 `user` 角色继续沿用既有授权。
+
+新简历须先明确发布，才能设为所属账号的默认简历。未发布时控件禁用，接口保持 `400 Resume.Publish:required`。默认只在作者工作区内互斥，公开首页仍按站点绑定作者读取。下架会取消默认并永久撤销该简历的已有分享链接。工作台用最近一份简历中填写的求职状态和工作经历摘要提示变化，AI 和 RAG 暂未开放。
 
 ## 公开简历收录设置（#68）
 
@@ -192,7 +202,7 @@ pnpm run dev
 
 - `/login` 使用 `AuthSplitLayout` 与 `AuthLoginForm`（组件 `LoginForm.vue`），左右图片分栏，通过 `image-side`、`imageSrc` 等 props 配置视觉区域。
 - 受保护业务页面使用 `has-sidebar` 布局：`AdminSidebar` 支持折叠和一级/二级导航，`AdminHeader` 提供 sticky header，侧栏底部 `AdminUserMenu` 提供用户下拉菜单。
-- 导航、品牌和外链集中在 `config/admin-navigation.ts`，Settings 二级导航在 `config/settings-navigation.ts`；登录提交目前为 mock 交互，不接真实认证 API。
+- 导航、品牌和外链集中在 `config/admin-navigation.ts`，Settings 二级导航在 `config/settings-navigation.ts`。登录使用 `POST /api/auth/login`，通过 `GET /api/auth/info` 恢复会话，菜单和路由按当前权限判断。
 
 ## 默认端口
 
