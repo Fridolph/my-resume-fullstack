@@ -1,6 +1,7 @@
 import { type ExecutionContext } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { describe, expect, it } from 'vitest'
+import { ResumeCatalogController } from '../../resume/resume-catalog.controller'
 import { UserController } from '../../user/user.controller'
 import { UploadController } from '../../upload/upload.controller'
 import { ShareController } from '../../share/share.controller'
@@ -59,4 +60,21 @@ describe('只读体验账号', () => {
       expect(() => check(handler, ['admin'], [])).toThrow()
     }
   })
+})
+
+it('发布清单要求管理身份、后台入口和浏览授权同时满足', () => {
+  const handler = ResumeCatalogController.prototype.listPublished
+  for (const role of ['admin', 'super_admin']) {
+    expect(check(handler, [role], ROLE_PERMISSION_PRESETS.admin)).toBe(true)
+    for (const key of ['Admin.Console:view', 'Resume.Profile:view']) {
+      expect(() =>
+        check(
+          handler,
+          [role],
+          ALL_PERMISSION_KEYS.filter(permission => permission !== key),
+        ),
+      ).toThrow()
+    }
+  }
+  for (const role of ['guest', 'user']) expect(() => check(handler, [role], ALL_PERMISSION_KEYS)).toThrow()
 })

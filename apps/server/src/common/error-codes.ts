@@ -17,6 +17,7 @@
  * - 兜底 filter 里按 `HttpStatus` 推断。
  */
 export const API_ERROR_CODES = {
+  RESUME_VIEW_FORBIDDEN: 'Resume.List:viewForbidden',
   RESUME_EDIT_FORBIDDEN: 'Resume.Draft:editForbidden',
   AUDIT_VIEW_FORBIDDEN: 'Audit.Log:viewForbidden',
   RESUME_NOT_FOUND: 'Resume.Draft:notFound',

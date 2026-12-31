@@ -259,6 +259,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
           "404": {
             "$ref": "#/components/responses/UserNotFoundError"
           },
@@ -271,9 +274,6 @@
                 }
               }
             }
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenError"
           }
         }
       }
@@ -1697,11 +1697,11 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
-          "404": {
-            "$ref": "#/components/responses/ResumeNotFound"
-          },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResumeNotFound"
           }
         }
       }
@@ -1741,11 +1741,11 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
-          "404": {
-            "$ref": "#/components/responses/ShareNotFound"
-          },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareNotFound"
           }
         },
         "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
@@ -2012,11 +2012,11 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
-          "404": {
-            "$ref": "#/components/responses/ShareNotFound"
-          },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareNotFound"
           }
         },
         "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
@@ -2050,11 +2050,11 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
-          "404": {
-            "$ref": "#/components/responses/ShareNotFound"
-          },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareNotFound"
           }
         }
       },
@@ -2069,11 +2069,11 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
-          "404": {
-            "$ref": "#/components/responses/ShareNotFound"
-          },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ShareNotFound"
           }
         },
         "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
@@ -2181,6 +2181,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
           "413": {
             "description": "单文件超出 multipart 文件大小限制",
             "content": {
@@ -2190,11 +2193,61 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/resume/published": {
+      "get": {
+        "tags": ["Resume"],
+        "summary": "分页查看全站已发布简历",
+        "operationId": "listPublishedResumes",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/PublishedResumePageSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenError"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "按名称模糊搜索（不区分大小写）；空白视为未传",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "description": "管理员或超管需同时具备 Admin.Console:view 和 Resume.Profile:view。按发布时间和 id 倒序，不接受未发布筛选，不返回分享链接。"
       }
     }
   },
@@ -8280,6 +8333,70 @@
       "ShareToken": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]{16,64}$"
+      },
+      "PublishedResumePage": {
+        "type": "object",
+        "required": ["items", "total", "page", "pageSize"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedResume"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "PublishedResume": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "locale": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[A-Za-z0-9-]+$"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "ownedByMe": {
+            "type": "boolean"
+          }
+        },
+        "required": ["id", "name", "locale", "isDefault", "updatedAt", "publishedAt", "ownedByMe"],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -8932,6 +9049,28 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "PublishedResumePageSuccess": {
+        "description": "分页查看全站已发布简历",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ApiSuccess"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublishedResumePage"
+                    }
+                  }
+                }
+              ]
             }
           }
         }

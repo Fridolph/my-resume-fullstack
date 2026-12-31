@@ -31,3 +31,4 @@ export * from './pdf.js'
 export * from './resume/pdf.js'
 
 export * from './resume/pdf-config.js'
+export * from './resume/access.js'

@@ -47,3 +47,7 @@ export const resumeListSchema = z.object({
 })
 
 export type ResumeListDto = z.infer<typeof resumeListSchema>
+
+/** 公开清单固定过滤已发布状态，禁止通过查询串改写状态或所属账号。 */
+export const publishedResumeListSchema = resumeListSchema.pick({ page: true, pageSize: true, q: true }).strict()
+export type PublishedResumeListDto = z.infer<typeof publishedResumeListSchema>

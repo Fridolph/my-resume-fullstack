@@ -1,4 +1,5 @@
 import { Ability, type RawRuleOf } from '@casl/ability'
+import { resumeAccess } from '@rs/common'
 import type { AuthUser } from '../common/http-context'
 import { PERMISSION_KEYS } from './permission-keys'
 
@@ -7,6 +8,7 @@ export type CaslOperation =
   | ['edit', 'Account.Profile']
   | ['create', 'Upload.File']
   | ['manage', 'Share.Link']
+  | ['view', 'Resume.Publications']
 
 type AppAbility = Ability<CaslOperation>
 
@@ -21,10 +23,9 @@ export function createAbilityForUser(user: AuthUser): AppAbility {
     rules.push({ action: 'edit', subject: 'Account.Profile' }, { action: 'create', subject: 'Upload.File' })
   }
   // 分享管理接口直接返回访问凭证，读列表与变更授权使用同一门槛。
-  if (
-    (superAdmin || user.roleKeys.includes('admin')) &&
-    user.permissionKeys.includes(PERMISSION_KEYS.RESUME_SECTIONS_EDIT)
-  ) {
+  const access = resumeAccess(user)
+  if (access.browsePublished) rules.push({ action: 'view', subject: 'Resume.Publications' })
+  if (access.edit) {
     rules.push({ action: 'manage', subject: 'Share.Link' })
   }
 

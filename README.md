@@ -318,3 +318,5 @@ pnpm --filter @rs/server test:resume:pdf:config:isolated
 PDF 预览配置采用“即时预览、显式保存”：当前简历配置与公共预设独立读取；公共预设维护入口是 admin `/settings/print-config`。共享 UI 的左右 Drawer/Slideover 使用 600px 最小阅读宽度 token，并在手机上约束到视口；空布局 Header 可使用 `MyBackButton`。详见 `packages/ui/README.md`。
 
 角色及发布回归可运行 `bash apps/server/scripts/test-site-access-isolated.sh`。本机需提供 PostgreSQL 命令行工具。测试仅使用回环端口 55486 与 44686，创建临时库、应用现有迁移并在退出时清理。
+
+`GET /api/resume/published` 服务于发布管理，按发布时间倒序返回有效账号的已发布简历。仅具备控制台和浏览权限的管理员与超管可用。列表不携带分享凭证，按 `ownedByMe` 区分本人操作。共享摘要与入口判断位于 `@rs/common` 的 resume 域。下架不会自动复活旧链接，设默认前仍需明确发布。

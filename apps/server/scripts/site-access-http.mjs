@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { PrismaClient } from '../dist/generated/prisma/client.js'
 import { PrismaPg } from '@prisma/adapter-pg'
-import { defaultResumePdfConfig } from '@rs/common'
+import { publishedResumeSchema, defaultResumePdfConfig } from '@rs/common'
 import { hashPassword } from '../dist/common/password.js'
 import { ROLE_PERMISSION_PRESETS } from '../dist/auth/permission-keys.js'
 
@@ -17,7 +17,7 @@ async function call(actor, method, path, status, body) {
   const res = await fetch(base + path, {
     method,
     headers: { 'content-type': 'application/json', ...(actor ? { authorization: 'Bearer ' + actor.token } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(10000),
   })
   const value = await res.json()
@@ -97,6 +97,28 @@ try {
   await call(first, 'PATCH', path + '/publish', 200, { published: true })
   await call(first, 'PATCH', path + '/default', 200)
   await call(null, 'GET', '/resume/public/' + id, 200)
+  // 清单过滤与分享记录无关。普通管理员不得凭清单修改其他账号的简历。
+  const catalog = '/resume/published'
+  await call(null, 'GET', catalog, 401)
+  await call(viewer, 'GET', catalog, 403)
+  await call(first, 'GET', catalog + '?published=false', 400)
+  await call(first, 'GET', catalog + '?pageSize=101', 400)
+  const other = await call(second, 'POST', '/resume', 201, draftInput('后端开发'))
+  const privateDraft = await call(first, 'POST', '/resume', 201, draftInput('自己的草稿'))
+  assert.equal((await call(owner, 'GET', catalog, 200)).total, 1)
+  const otherPath = '/resume/' + other.resume.id
+  await call(second, 'PATCH', otherPath + '/publish', 200, { published: true })
+  const list = await call(first, 'GET', catalog + '?pageSize=1', 200)
+  assert.equal(list.total, 2)
+  assert.equal(list.items.length, 1)
+  assert.equal(publishedResumeSchema.parse(list.items[0]).ownedByMe, false)
+  const own = await call(first, 'GET', catalog + '?page=2&pageSize=1', 200)
+  assert.equal(publishedResumeSchema.parse(own.items[0]).ownedByMe, true)
+  assert.equal(own.items[0].id, id)
+  assert.equal((await call(second, 'GET', catalog + '?q=' + encodeURIComponent('前端'), 200)).total, 1)
+  await call(second, 'PATCH', path + '/publish', 404, { published: false })
+  await call(second, 'PATCH', path + '/default', 404)
+  await call(second, 'GET', '/resume/' + privateDraft.resume.id + '/draft', 404)
   const link = await call(first, 'POST', path + '/shares', 201, { expiresIn: '7d' })
   await call(second, 'GET', '/shares/' + link.id, 404)
   await call(second, 'DELETE', '/shares/' + link.id, 404)
@@ -125,6 +147,7 @@ try {
   assert.equal(await db.auditLog.count(), before)
   assert.equal(await db.uploadedFile.count(), 0)
   await call(first, 'PATCH', path + '/publish', 200, { published: false })
+  assert.equal((await call(first, 'GET', catalog, 200)).total, 1)
   const row = await db.resume.findUniqueOrThrow({ where: { id } })
   assert.equal(row.isDefault, false)
   assert.equal(row.publishedAt, null)
@@ -135,6 +158,7 @@ try {
   await call(owner, 'POST', '/user/' + second.userId + '/force-logout', 201)
   await call(second, 'GET', '/auth/info', 401)
   await call(owner, 'DELETE', '/user/' + second.userId, 200)
+  assert.equal((await call(first, 'GET', catalog, 200)).total, 0)
   console.log('隔离角色与简历链路通过，HTTP 请求数', checked)
 } finally {
   await db.$disconnect()

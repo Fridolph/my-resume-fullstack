@@ -3,6 +3,8 @@ import { ResumePdfConfigService } from './resume-pdf-config.service'
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { AuditModule } from '../audit/audit.module'
+import { ResumeCatalogController } from './resume-catalog.controller'
+import { ResumeCatalogService } from './resume-catalog.service'
 import { ResumeController } from './resume.controller'
 import { ResumeService } from './resume.service'
 import { ResumePdfController } from './resume-pdf.controller'
@@ -17,8 +19,8 @@ import { ResumePdfRenderer, ResumePdfService } from './resume-pdf.service'
  */
 @Module({
   imports: [AuditModule, ConfigModule],
-  controllers: [ResumePdfConfigController, ResumeController, ResumePdfController],
-  providers: [ResumePdfConfigService, ResumeService, ResumePdfService, ResumePdfRenderer],
+  controllers: [ResumeCatalogController, ResumePdfConfigController, ResumeController, ResumePdfController],
+  providers: [ResumeCatalogService, ResumePdfConfigService, ResumeService, ResumePdfService, ResumePdfRenderer],
   /**
    * 只导出**别的模块真正需要**的两个：
    * - `ResumeService`：`ShareModule` 要用 `findPublished`（它已带 `publishedAt` 过滤）

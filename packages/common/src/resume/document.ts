@@ -823,3 +823,10 @@ export interface PagedResult<T> {
 
 /** 简历列表的分页结果 */
 export type ResumeSummaryPage = PagedResult<ResumeSummary>
+
+/** 管理端公开清单仅给出识别、访问和操作所需的摘要，不含账号标识、草稿或分享凭证。 */
+export const publishedResumeSchema = resumeSummarySchema
+  .pick({ id: true, name: true, locale: true, isDefault: true, updatedAt: true })
+  .extend({ publishedAt: z.iso.datetime(), ownedByMe: z.boolean() })
+export type PublishedResume = z.infer<typeof publishedResumeSchema>
+export type PublishedResumePage = PagedResult<PublishedResume>
