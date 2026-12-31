@@ -2316,6 +2316,22 @@
         ],
         "description": "仅 super_admin 且持有 Admin.Console:view 和 Resume.Sections:edit。按简历名、登录名或昵称搜索，包含草稿与已发布简历。"
       }
+    },
+    "/resume/overview": {
+      "get": {
+        "tags": ["Resume"],
+        "summary": "工作台简历和发布概览",
+        "operationId": "getResumeOverview",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ResumeOverviewSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          }
+        },
+        "description": "已登录账号读取本人，具备全站管理资格的超管汇总有效工作区。履历对比标记仅反映工作经历，求职状态为空时不作推断。"
+      }
     }
   },
   "components": {
@@ -8554,6 +8570,125 @@
           "ownerRoles"
         ],
         "additionalProperties": false
+      },
+      "ResumeOverview": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["mine", "site"]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "published": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "styles": {
+            "type": "object",
+            "properties": {
+              "minimal": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "standard": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "pro": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "other": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["minimal", "standard", "pro", "other"],
+            "additionalProperties": false
+          },
+          "recent": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "exclusiveMinimum": true,
+                  "maximum": 9007199254740991
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "locale": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20,
+                  "pattern": "^[A-Za-z0-9-]+$"
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "exclusiveMinimum": true,
+                  "maximum": 9007199254740991
+                },
+                "updatedAt": {
+                  "type": "string"
+                },
+                "isDefault": {
+                  "type": "boolean"
+                },
+                "indexable": {
+                  "type": "boolean"
+                },
+                "publishedAt": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name", "locale", "revision", "updatedAt", "isDefault", "indexable", "publishedAt"],
+              "additionalProperties": false
+            }
+          },
+          "career": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "availability": {
+                "nullable": true,
+                "type": "string"
+              },
+              "headline": {
+                "nullable": true,
+                "type": "string"
+              },
+              "experienceCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "experienceKey": {
+                "type": "string"
+              }
+            },
+            "required": ["availability", "headline", "experienceCount", "experienceKey"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["scope", "total", "published", "styles", "recent", "career"],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -9246,6 +9381,28 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/ManagedResumePage"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ResumeOverviewSuccess": {
+        "description": "工作台简历和发布概览",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ApiSuccess"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ResumeOverview"
                     }
                   }
                 }

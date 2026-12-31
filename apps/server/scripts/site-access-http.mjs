@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { PrismaClient } from '../dist/generated/prisma/client.js'
 import { PrismaPg } from '@prisma/adapter-pg'
-import { publishedResumeSchema, defaultResumePdfConfig } from '@rs/common'
+import { resumeOverviewSchema, publishedResumeSchema, defaultResumePdfConfig } from '@rs/common'
 import { hashPassword } from '../dist/common/password.js'
 import { ROLE_PERMISSION_PRESETS } from '../dist/auth/permission-keys.js'
 
@@ -98,6 +98,13 @@ try {
   await call(first, 'PATCH', path + '/default', 200)
   await call(null, 'GET', '/resume/public/' + id, 200)
   // 清单过滤与分享记录无关。普通管理员不得凭清单修改其他账号的简历。
+  const overview = async actor => resumeOverviewSchema.parse(await call(actor, 'GET', '/resume/overview', 200))
+  await call(null, 'GET', '/resume/overview', 401)
+  const empty = await overview(viewer)
+  assert.equal(empty.total, 0)
+  assert.equal(empty.scope, 'mine')
+  assert.equal(empty.career, null)
+  assert.equal((await overview(first)).career.availability, '开放交流')
   const catalog = '/resume/published'
   await call(null, 'GET', catalog, 401)
   await call(viewer, 'GET', catalog, 403)
@@ -125,6 +132,12 @@ try {
   await call(first, 'GET', managed, 403)
   await call(viewer, 'GET', managed, 403)
   assert.equal((await call(owner, 'GET', '/resume', 200)).total, 0)
+  const all = await overview(owner)
+  assert.equal(all.scope, 'site')
+  assert.equal(all.total, 3)
+  assert.equal(all.published, 2)
+  assert.equal((await overview(first)).total, 2)
+  assert.equal((await overview(second)).published, 1)
   const site = await call(owner, 'GET', managed, 200)
   assert.equal(site.total, 3)
   assert.ok(site.items.every(item => item.ownerRoles.includes('admin') && !('document' in item)))
@@ -201,6 +214,18 @@ try {
   assert.equal((await call(first, 'GET', catalog, 200)).total, 0)
   assert.equal((await call(owner, 'GET', managed, 200)).total, 0)
   await call(owner, 'GET', otherPath + '/draft', 404)
+  // 超过最近列表容量也要统计所有有效记录，并排除已软删除账号。
+  for (let i = 0; i < 6; i++) {
+    const example = draftInput('工作台' + i)
+    example.document.display = { style: { id: i === 0 ? 'pro' : 'standard' } }
+    await call(first, 'POST', '/resume', 201, example)
+  }
+  const dashboard = await overview(owner)
+  assert.equal(dashboard.recent.length, 5)
+  assert.equal(dashboard.total, 6)
+  assert.equal(dashboard.published, 0)
+  assert.deepEqual(dashboard.styles, { minimal: 0, standard: 5, pro: 1, other: 0 })
+  assert.equal((await overview(viewer)).total, 0)
   console.log('隔离角色与简历链路通过，HTTP 请求数', checked)
 } finally {
   await db.$disconnect()

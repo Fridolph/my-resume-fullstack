@@ -16,6 +16,12 @@ import { ResumeCatalogService } from './resume-catalog.service'
 export class ResumeCatalogController {
   constructor(private readonly catalog: ResumeCatalogService) {}
 
+  /** 身份决定聚合范围，客户端不能指定其他工作区或扩大统计范围。 */
+  @Get('overview')
+  overview(@CurrentUser() currentUser: AuthUser) {
+    return this.catalog.overview(currentUser)
+  }
+
   /** 管理员可看全站已发布摘要。链接、正文与作者联系方式不进入响应。 */
   @Get('published')
   @Authorize({

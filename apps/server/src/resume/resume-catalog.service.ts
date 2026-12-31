@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common'
-import type { ManagedResumePage, PublishedResumePage } from '@rs/common'
+import { resumeAccess, type ResumeOverview, type ManagedResumePage, type PublishedResumePage } from '@rs/common'
 import type { AuthUser } from '../common/http-context'
-import type { Prisma } from '../generated/prisma/client'
+import { Prisma } from '../generated/prisma/client'
+import { resumeScope } from './resume-scope'
+import { careerSummary } from './resume-overview'
 import { PrismaService } from '../prisma/prisma.service'
 import type { ManagedResumeListDto, PublishedResumeListDto } from './dto/resume-list.schema'
 
-/** 只读目录不加载正文。分页、总数和投影共用同一可见范围。 */
+/** 目录分页不加载正文。分页、总数和投影共用同一可见范围。 */
 @Injectable()
 export class ResumeCatalogService {
   constructor(private readonly prisma: PrismaService) {}
@@ -127,5 +129,66 @@ export class ResumeCatalogService {
       })
     }
     return { page, pageSize, total, items }
+  }
+
+  /**
+   * 使用同一快照统计风格和发布数、选出最近五份简历，只读取最近一份的文档。
+   * 工作区由恢复身份确定。JSON 路径为固定常量，账号 ID 通过 Prisma 参数绑定。
+   */
+  async overview(currentUser: AuthUser): Promise<ResumeOverview> {
+    const site = resumeAccess(currentUser).manageAll
+    const workspace = site ? Prisma.empty : Prisma.sql`AND r.workspace_user_id = ${currentUser.userId}`
+    return this.prisma.$transaction(
+      async tx => {
+        const groups = await tx.$queryRaw<{ style: string | null; total: number; published: number }[]>`
+        SELECT d.document #>> '{display,style,id}' AS style, count(*)::int AS total,
+               count(r.published_at)::int AS published
+        FROM resumes r
+        JOIN resume_drafts d ON d.resume_id = r.id
+        JOIN users u ON u.id = r.workspace_user_id
+        WHERE u."deletedAt" IS NULL ${workspace}
+        GROUP BY 1
+      `
+        const styles: ResumeOverview['styles'] = { minimal: 0, standard: 0, pro: 0, other: 0 }
+        let total = 0
+        let published = 0
+        for (const group of groups) {
+          const { style } = group
+          styles[style === 'minimal' || style === 'standard' || style === 'pro' ? style : 'other'] += group.total
+          total += group.total
+          published += group.published
+        }
+        const drafts = await tx.resumeDraft.findMany({
+          where: { resume: resumeScope(currentUser) },
+          orderBy: [{ updatedAt: 'desc' }, { resumeId: 'desc' }],
+          take: 5,
+          select: {
+            revision: true,
+            updatedAt: true,
+            resume: {
+              select: { id: true, name: true, locale: true, indexable: true, isDefault: true, publishedAt: true },
+            },
+          },
+        })
+        const recent = drafts.map(({ resume, revision, updatedAt }) => ({
+          ...resume,
+          revision,
+          updatedAt: updatedAt.toISOString(),
+          publishedAt: resume.publishedAt?.toISOString() ?? null,
+        }))
+        const latest =
+          recent[0] &&
+          (await tx.resumeDraft.findUnique({ where: { resumeId: recent[0].id }, select: { document: true } }))
+        return {
+          scope: site ? 'site' : 'mine',
+          total,
+          published,
+          styles,
+          recent,
+          career: latest ? careerSummary(latest.document) : null,
+        }
+      },
+      { isolationLevel: 'RepeatableRead' },
+    )
   }
 }

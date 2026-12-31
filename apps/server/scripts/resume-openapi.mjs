@@ -14,6 +14,7 @@ import {
   resumeSummarySchema,
   publishedResumeSchema,
   managedResumeSchema,
+  resumeOverviewSchema,
   saveResumeDraftSchema,
 } from '@rs/common'
 import { auditQuerySchema } from '../src/audit/dto/audit-query.schema'
@@ -84,6 +85,7 @@ schemas.CreateResume = describeSchema(createResumeSchema)
 schemas.CreateResume.properties.document = ref('ResumeDraftInput')
 schemas.SaveResumeDraft = describeSchema(saveResumeDraftSchema)
 schemas.SaveResumeDraft.properties.document = ref('ResumeDocument')
+schemas.ResumeOverview = describeSchema(resumeOverviewSchema, 'output')
 schemas.ManagedResume = describeSchema(managedResumeSchema, 'output')
 schemas.ManagedResume.properties.updatedAt.format = 'date-time'
 schemas.ManagedResume.properties.publishedAt.format = 'date-time'

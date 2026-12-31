@@ -838,3 +838,26 @@ export const managedResumeSchema = resumeSummarySchema.extend({
 })
 export type ManagedResume = z.infer<typeof managedResumeSchema>
 export type ManagedResumePage = PagedResult<ManagedResume>
+
+/** 统计覆盖全部可见简历。最近列表单独限制五条，求职信息只取第一条。 */
+export const resumeOverviewSchema = z.strictObject({
+  scope: z.enum(['mine', 'site']),
+  total: z.number().int().nonnegative(),
+  published: z.number().int().nonnegative(),
+  styles: z.strictObject({
+    minimal: z.number().int().nonnegative(),
+    standard: z.number().int().nonnegative(),
+    pro: z.number().int().nonnegative(),
+    other: z.number().int().nonnegative(),
+  }),
+  recent: z.array(resumeSummarySchema).max(5),
+  career: z
+    .strictObject({
+      availability: z.string().nullable(),
+      headline: z.string().nullable(),
+      experienceCount: z.number().int().nonnegative(),
+      experienceKey: z.string(),
+    })
+    .nullable(),
+})
+export type ResumeOverview = z.infer<typeof resumeOverviewSchema>
