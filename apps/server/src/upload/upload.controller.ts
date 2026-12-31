@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Post, UploadedFiles, Body, UseInterceptors } from '@nestjs/common'
 import { FilesInterceptor } from '@nestjs/platform-express'
 import { UPLOAD_MAX_FILE_BYTES, UPLOAD_MAX_FILES, type UploadedFile } from '@rs/common'
+import { Authorize } from '../auth/casl.guard'
 import { API_ERROR_CODES } from '../common/error-codes'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
 import type { AuthUser } from '../common/http-context'
@@ -31,6 +32,11 @@ export class UploadController {
   constructor(private readonly uploadService: UploadService) {}
 
   @Post('files')
+  @Authorize({
+    operation: ['create', 'Upload.File'],
+    message: '当前身份不能上传文件',
+    errorCode: API_ERROR_CODES.UPLOAD_FORBIDDEN,
+  })
   @UseInterceptors(
     FilesInterceptor('files', UPLOAD_MAX_FILES, {
       // 不显式给 storage：Nest 的 FilesInterceptor 默认就是**内存存储**，

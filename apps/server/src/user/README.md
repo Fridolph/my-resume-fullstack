@@ -8,12 +8,14 @@
 
 | 方法 | 路径 | 用例 |
 | --- | --- | --- |
+| `GET / PATCH` | `/user/me` | 本人资料读取与修改 |
+| `PATCH` | `/user/:id/roles` | 超管分配 admin、user 或独立 guest |
 | `GET` | `/user` | 查询用户列表 |
 | `GET` | `/user/:id` | 查询单个用户 |
 | `POST` | `/user` | 创建用户 |
 | `PATCH` | `/user/:id` | 修改用户 |
 | `PATCH` | `/user/:id/password` | 本人修改密码并撤销旧会话 |
-| `POST` | `/user/:id/force-logout` | 超管撤销 user/admin 的现有会话 |
+| `POST` | `/user/:id/force-logout` | 超管撤销 user/admin/guest 的现有会话 |
 | `DELETE` | `/user/:id` | 删除用户 |
 
 ## 分层
@@ -25,7 +27,7 @@ UserController → UserService → PrismaService
 ```
 
 - Controller：路由、参数、DTO、调用 service。
-- Guard：检查当前用户的创建权限。
+- CASL Guard 负责创号、资料和改密入口。guest 可登录和阅读本人资料，不允许修改。guest 不能与其他角色混合分配。
 - Service：业务规则、密码哈希与错误语义。
 - Repository（可选）：复杂查询、复用查询或持久化隔离。
 - DTO：输入形状与基础校验。

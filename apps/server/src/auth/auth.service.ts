@@ -5,6 +5,7 @@ import { API_ERROR_CODES } from '../common/error-codes'
 import type { AuthUser, JwtPayload } from '../common/http-context'
 import { verifyPassword } from '../common/password'
 import { PrismaService } from '../prisma/prisma.service'
+import { ROLE_PERMISSION_PRESETS } from './permission-keys'
 import type { LoginDto } from './dto/login.schema'
 
 const identitySelect = {
@@ -115,19 +116,23 @@ export class AuthService {
 }
 
 /**
- * 将数据库关系结构转换为请求身份，多角色权限取并集并排序。
+ * 普通多角色取并集。只读体验为独占身份，即使存量库错误混配，也只保留
+ * guest 关联中仍有效的浏览权限。白名单只做交集，不能凭预设恢复已撤销的权限。
  *
  * 显式挑选字段，避免登录查询中的 passwordHash 通过对象展开进入响应。
  */
 function toAuthUser(user: UserIdentityRecord): AuthUser {
-  const permissionKeys = user.roles.flatMap(assignment => assignment.role.permissions.map(item => item.permission.key))
+  const guest = user.roles.find(assignment => assignment.role.key === 'guest')
+  const roles = guest ? [guest] : user.roles
+  const permissionKeys = roles.flatMap(assignment => assignment.role.permissions.map(item => item.permission.key))
+  const allowed: readonly string[] = ROLE_PERMISSION_PRESETS.guest
 
   return {
     userId: user.id,
     email: user.email,
     nickname: user.nickname,
     sessionVersion: user.sessionVersion,
-    roleKeys: user.roles.map(assignment => assignment.role.key).sort(),
-    permissionKeys: [...new Set(permissionKeys)].sort(),
+    roleKeys: roles.map(assignment => assignment.role.key).sort(),
+    permissionKeys: [...new Set(guest ? permissionKeys.filter(key => allowed.includes(key)) : permissionKeys)].sort(),
   }
 }

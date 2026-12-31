@@ -23,6 +23,7 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) })
 const roleDetails = {
   super_admin: { name: '超级管理员', description: '管理全部业务并创建用户' },
   admin: { name: '管理员', description: '管理业务内容，无创建用户权限' },
+  guest: { name: '只读体验', description: '登录后可浏览本人简历，无编辑和 AI 权限' },
   user: { name: '普通用户', description: '浏览与编辑自己的展示配置' },
 }
 

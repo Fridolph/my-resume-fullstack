@@ -233,7 +233,7 @@
       "patch": {
         "tags": ["User"],
         "summary": "修改本人资料",
-        "description": "仅更新传入字段。username 和 email 会 trim 并转小写；昵称、头像可用 null 清空，手机号可用 null 或空串清空。头像传 HTTP(S) 绝对地址。",
+        "description": "只读体验账号无权使用。仅更新传入字段。username 和 email 会 trim 并转小写；昵称、头像可用 null 清空，手机号可用 null 或空串清空。头像传 HTTP(S) 绝对地址。",
         "operationId": "updateMyUserProfile",
         "requestBody": {
           "required": true,
@@ -271,6 +271,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           }
         }
       }
@@ -416,7 +419,7 @@
       "patch": {
         "tags": ["User"],
         "summary": "修改用户资料",
-        "description": "本人可更新自己的资料；修改他人要求 super_admin 与 Settings.Users:edit。仅更新传入字段，规则与 PATCH /user/me 一致。",
+        "description": "只读体验账号无权使用。本人可更新自己的资料；修改他人要求 super_admin 与 Settings.Users:edit。仅更新传入字段，规则与 PATCH /user/me 一致。",
         "operationId": "updateUser",
         "requestBody": {
           "required": true,
@@ -456,7 +459,7 @@
       "delete": {
         "tags": ["User"],
         "summary": "软删除用户",
-        "description": "仅 super_admin 可删除 user/admin；不能删除自己或 super_admin。",
+        "description": "仅 super_admin 可删除 user/admin/guest；不能删除自己或 super_admin。",
         "operationId": "deleteUser",
         "responses": {
           "200": {
@@ -496,7 +499,7 @@
       "patch": {
         "tags": ["User"],
         "summary": "修改自己的密码",
-        "description": "所有角色必须提供旧密码；成功后 sessionVersion 递增，当前账号所有旧 token 失效。",
+        "description": "只读体验账号无权使用。所有角色必须提供旧密码；成功后 sessionVersion 递增，当前账号所有旧 token 失效。",
         "operationId": "changeOwnPassword",
         "requestBody": {
           "required": true,
@@ -550,7 +553,7 @@
       "post": {
         "tags": ["User"],
         "summary": "超管强制下线",
-        "description": "仅 super_admin 且具备 Settings.Users:edit；目标只能是 user/admin。保留目标原密码。",
+        "description": "仅 super_admin 且具备 Settings.Users:edit；目标只能是 user/admin/guest。保留目标原密码。",
         "operationId": "forceLogoutUser",
         "responses": {
           "201": {
@@ -590,7 +593,7 @@
       "patch": {
         "tags": ["User"],
         "summary": "超管变更用户角色",
-        "description": "仅 super_admin 且具备 Settings.Users:edit。请求体是**完整角色集合**（不是增量），服务端排序去重后整体替换 user_roles。目标不能是自己或超管；roleKeys 只允许 admin/user（超管身份不能经接口授予）。集合无变化时不写审计。",
+        "description": "仅 super_admin 且具备 Settings.Users:edit。请求体是**完整角色集合**（不是增量），服务端排序去重后整体替换 user_roles。目标不能是自己或超管；roleKeys 只允许 admin/user/guest，guest 必须单独分配（超管身份不能经接口授予）。集合无变化时不写审计。",
         "operationId": "changeUserRoles",
         "requestBody": {
           "required": true,
@@ -1648,7 +1651,7 @@
       "post": {
         "tags": ["Share"],
         "summary": "给本人已发布简历创建分享链接",
-        "description": "today 取 UTC 当天末尾。其他值从当前时间计时。custom 时给 1–90 日。aiQuota 缺省或 null 为关闭。",
+        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。today 取 UTC 当天末尾。其他值从当前时间计时。custom 时给 1–90 日。aiQuota 缺省或 null 为关闭。",
         "operationId": "createResumeShare",
         "requestBody": {
           "required": true,
@@ -1696,6 +1699,9 @@
           },
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           }
         }
       }
@@ -1737,8 +1743,12 @@
           },
           "404": {
             "$ref": "#/components/responses/ShareNotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           }
-        }
+        },
+        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
       }
     },
     "/share/{token}": {
@@ -1884,7 +1894,7 @@
       "get": {
         "tags": ["Share"],
         "summary": "分页查询本人的分享链接",
-        "description": "按创建时间倒序，支持简历与链接状态筛选。已撤销优先于过期。",
+        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。按创建时间倒序，支持简历与链接状态筛选。已撤销优先于过期。",
         "operationId": "listMyShares",
         "responses": {
           "200": {
@@ -1914,6 +1924,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           }
         },
         "parameters": [
@@ -2001,13 +2014,17 @@
           },
           "404": {
             "$ref": "#/components/responses/ShareNotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           }
-        }
+        },
+        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
       },
       "patch": {
         "tags": ["Share"],
         "summary": "更新本人链接的标签或备注",
-        "description": "至少更新一个字段。null 清空。有效期、下载权限及凭证需要创建新链接。",
+        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。至少更新一个字段。null 清空。有效期、下载权限及凭证需要创建新链接。",
         "operationId": "updateMyShare",
         "requestBody": {
           "required": true,
@@ -2035,6 +2052,9 @@
           },
           "404": {
             "$ref": "#/components/responses/ShareNotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           }
         }
       },
@@ -2051,15 +2071,19 @@
           },
           "404": {
             "$ref": "#/components/responses/ShareNotFound"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           }
-        }
+        },
+        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
       }
     },
     "/upload/files": {
       "post": {
         "tags": ["Upload"],
         "summary": "上传一组文件",
-        "description": "使用 multipart 重复 files 字段提交。每个文件最多 5 MiB，单次 1–10 个。响应的 url 为 /static/upload 下的站内路径。提交为头像前与 API 的 origin 拼成 HTTP(S) 绝对地址。",
+        "description": "只读体验账号无权使用。使用 multipart 重复 files 字段提交。每个文件最多 5 MiB，单次 1–10 个。响应的 url 为 /static/upload 下的站内路径。提交为头像前与 API 的 origin 拼成 HTTP(S) 绝对地址。",
         "operationId": "uploadFiles",
         "requestBody": {
           "required": true,
@@ -2166,6 +2190,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
           }
         }
       }
@@ -2371,7 +2398,7 @@
           "roleKey": {
             "default": "user",
             "type": "string",
-            "enum": ["admin", "user"]
+            "enum": ["admin", "user", "guest"]
           }
         },
         "required": ["password"],
@@ -2499,7 +2526,7 @@
           },
           "key": {
             "type": "string",
-            "enum": ["super_admin", "admin", "user"]
+            "enum": ["super_admin", "admin", "user", "guest"]
           },
           "name": {
             "type": "string"
@@ -2582,7 +2609,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "enum": ["admin", "user"]
+              "enum": ["admin", "user", "guest"]
             }
           }
         },
@@ -2601,7 +2628,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "enum": ["admin", "user"]
+              "enum": ["admin", "user", "guest"]
             }
           }
         }

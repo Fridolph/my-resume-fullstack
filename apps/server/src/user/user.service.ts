@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AuditService } from '../audit/audit.service'
 import type { AuditContext } from '../audit/audit.types'
 import type { Prisma } from '../generated/prisma/client'
+import { assignableRoles } from './dto/user.schema'
 import type { ChangePasswordDto, ChangeUserRolesDto, CreateUserDto, UpdateUserDto, UsersDto } from './dto/user.schema'
 
 /**
@@ -381,8 +382,8 @@ export class UserService {
         })
       }
 
-      if (!roleKeys.some(roleKey => roleKey === 'user' || roleKey === 'admin')) {
-        throw new ForbiddenException('仅允许删除普通用户或管理员', {
+      if (!assignableRoles.some(key => roleKeys.includes(key))) {
+        throw new ForbiddenException('仅允许删除普通用户、管理员或只读体验账号', {
           errorCode: API_ERROR_CODES.USER_DELETE_PROTECTED,
         })
       }
@@ -394,7 +395,7 @@ export class UserService {
           deletedAt: null,
           roles: {
             none: { role: { key: 'super_admin' } },
-            some: { role: { key: { in: ['user', 'admin'] } } },
+            some: { role: { key: { in: [...assignableRoles] } } },
           },
         },
         data: { deletedAt },
@@ -515,7 +516,7 @@ export class UserService {
         return { id, roleKeys: before }
       }
 
-      // 按 key 反查角色 id：schema 只放行 admin/user，但角色是否已 seed 仍要确认，
+      // 按 key 反查角色 id：schema 只放行 admin/user/guest，但角色是否已 seed 仍要确认，
       // 否则 createMany 会撞外键，错误会以 500 的形式漏到客户端。
       const roles = await transaction.role.findMany({
         where: { key: { in: after } },
@@ -610,7 +611,7 @@ export class UserService {
   }
 
   /**
-   * 撤销 user/admin 的现有会话，不读取或修改目标密码。
+   * 撤销 user/admin/guest 的现有会话，不读取或修改目标密码。
    *
    * 只有 super_admin 且具备用户编辑权限可以执行；目标不能是自己、超管或已删除用户。
    * 数据库使用原子 increment，旧 JWT 在下一次身份恢复时因版本不匹配而返回 401。
@@ -641,7 +642,7 @@ export class UserService {
     }
 
     const roleKeys = targetUser.roles.map(assignment => assignment.role.key)
-    if (roleKeys.includes('super_admin') || !roleKeys.some(roleKey => roleKey === 'user' || roleKey === 'admin')) {
+    if (roleKeys.includes('super_admin') || !assignableRoles.some(key => roleKeys.includes(key))) {
       throw new ForbiddenException('不能强制下线该用户', {
         errorCode: API_ERROR_CODES.USER_FORCE_LOGOUT_PROTECTED,
       })
@@ -653,7 +654,7 @@ export class UserService {
         deletedAt: null,
         roles: {
           none: { role: { key: 'super_admin' } },
-          some: { role: { key: { in: ['user', 'admin'] } } },
+          some: { role: { key: { in: [...assignableRoles] } } },
         },
       },
       data: { sessionVersion: { increment: 1 } },

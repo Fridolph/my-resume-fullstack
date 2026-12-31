@@ -4,6 +4,9 @@ import { z } from 'zod'
  * 用户输入校验与 DTO 类型；类型由 schema 推导。
  */
 
+export const assignableRoles = ['admin', 'user', 'guest'] as const
+const assignableRoleSchema = z.enum(assignableRoles, { error: '角色只能是 admin、user 或 guest' })
+
 export const listUserSchema = z.strictObject({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
@@ -41,7 +44,7 @@ const avatarSchema = z
  * 超管创号的输入边界：username 与 email 至少提供一个，昵称仅用于展示。
  *
  * strictObject 拒绝 phone 及客户端指定的 id、passwordHash；
- * roleKey 限制为 admin/user，公开注册尚未开放，不能通过本接口创建超管。
+ * roleKey 限制为 admin/user/guest，公开注册尚未开放，不能通过本接口创建超管。
  * 格式校验改善输入体验，username/email 唯一性仍由数据库约束保证。
  */
 export const createUserSchema = z
@@ -51,7 +54,7 @@ export const createUserSchema = z
     password: z.string().min(6, '密码至少 6 个字符').max(20, '密码最多 20 个字符'),
     email: optionalEmailSchema,
     avatar: avatarSchema.optional(),
-    roleKey: z.enum(['admin', 'user'], { error: '只能创建 admin 或 user' }).default('user'),
+    roleKey: assignableRoleSchema.default('user'),
   })
   .refine(input => input.username !== undefined || input.email !== undefined, {
     message: '用户名和邮箱至少填写一个',
@@ -135,16 +138,17 @@ export const changePasswordSchema = z.strictObject({
  * **传的是完整集合，不是增量**：`before` / `after` 都能直接从请求与当前状态得到，
  * 不需要服务端去猜"这两个键是加还是减"；重放同一请求也是幂等的。
  *
- * `roleKeys` 限制为 admin/user —— 与 `createUserSchema` 同口径：
+ * `roleKeys` 限制为 admin/user/guest —— 与 `createUserSchema` 同口径：
  * 超管身份不能经由接口授予（改超管的角色也被服务端拒绝），否则一个被窃取的超管会话
  * 就能给自己或同伙复制出更多超管，而"谁能提权"的边界会彻底失守。
  * 至少保留一个角色：空集合等于把人锁在系统外面，属于删除语义而非改角色。
  */
 export const changeUserRolesSchema = z.strictObject({
   roleKeys: z
-    .array(z.enum(['admin', 'user'], { error: '角色只能是 admin 或 user' }), { error: 'roleKeys 必须是数组' })
+    .array(assignableRoleSchema, { error: 'roleKeys 必须是数组' })
     .min(1, '至少要保留一个角色')
-    .max(2, '角色集合最多两项'),
+    .max(2, '角色集合最多两项')
+    .refine(keys => !keys.includes('guest') || keys.length === 1, '只读体验角色必须单独分配'),
 })
 
 export type UsersDto = z.infer<typeof listUserSchema>

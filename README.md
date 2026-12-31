@@ -58,6 +58,8 @@ OpenAPI 的 schema 与查询参数可用 `pnpm --silent --filter @rs/server docs
 
 本轮新增用户资料可空列及 `super_admin` 角色预设，提供迁移和 seed 源码，未执行数据库操作或验证。运行前由 Owner 完成迁移、Prisma Client 生成与角色初始化；请求示例、步骤和学习说明见 [用户模块业务讨论](./docs/server/02_用户模块_业务讨论模板.md)。
 
+身份和数据边界见 [CASL 账号授权设计](./docs/server/13_CASL账号授权_设计.md)。登录型 guest 可浏览本人简历与资料，不能编辑、管理分享、上传或使用 AI。admin 可独立管理自己的简历和发布，审计仅对具备权限的 super_admin 开放。存量库仅按需同步角色和授权，勿使用全量 seed 覆盖授权。
+
 当前支持 username 或 email 登录、nickname 昵称、cuid 身份；创建用户时 username/email 至少填写一个。当前请求、seed 与 Apifox 操作以 [超管创号与邮箱登录](./docs/server/04_账号创建与登录_业务讨论.md) 为准，旧讨论记录仅供学习回顾。公开注册尚未开放。
 
 资料修改与软删除已实装，等待 Owner 人工验证；密码和查询接口后续逐方法推进。已确认的权限边界、伪代码与 Apifox 清单见 [用户修改与删除业务讨论](./docs/server/05_用户修改与删除_业务讨论.md)。
@@ -314,3 +316,5 @@ pnpm --filter @rs/server test:resume:pdf:config:isolated
 接口、交互与回滚见 [PDF 配置设计](./docs/dev/07_简历系统_PDF配置.md)。
 
 PDF 预览配置采用“即时预览、显式保存”：当前简历配置与公共预设独立读取；公共预设维护入口是 admin `/settings/print-config`。共享 UI 的左右 Drawer/Slideover 使用 600px 最小阅读宽度 token，并在手机上约束到视口；空布局 Header 可使用 `MyBackButton`。详见 `packages/ui/README.md`。
+
+角色及发布回归可运行 `bash apps/server/scripts/test-site-access-isolated.sh`。本机需提供 PostgreSQL 命令行工具。测试仅使用回环端口 55486 与 44686，创建临时库、应用现有迁移并在退出时清理。

@@ -19,6 +19,8 @@ import { Throttle } from '@nestjs/throttler'
 import { ResumePdfService } from '../resume/resume-pdf.service'
 import { ShareThrottlerGuard } from './share-throttler.guard'
 import { resumePrimaryKeySchema } from '@rs/common'
+import { API_ERROR_CODES } from '../common/error-codes'
+import { Authorize } from '../auth/casl.guard'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
 import { Public } from '../auth/decorators/public.decorator'
 import type { AuthUser } from '../common/http-context'
@@ -27,6 +29,14 @@ import { shareListQuerySchema, type ShareListQueryDto } from './dto/share-list.s
 import { shareUpdateSchema, type ShareUpdateDto } from './dto/share-update.schema'
 import { shareTokenSchema } from './dto/share-token.schema'
 import { ShareService } from './share.service'
+
+// 公开凭证读和下载不经过管理策略，仍由原分享有效期、发布状态与 PDF 授权约束。
+const ManageShares = () =>
+  Authorize({
+    operation: ['manage', 'Share.Link'],
+    message: '当前身份不能管理分享链接',
+    errorCode: API_ERROR_CODES.SHARE_MANAGE_FORBIDDEN,
+  })
 
 /**
  * 分享链接。
@@ -43,6 +53,7 @@ export class ShareController {
 
   /** 建链接：要求简历属于本人且**已发布** */
   @Post('resume/:id/shares')
+  @ManageShares()
   create(
     @Param('id', { schema: resumePrimaryKeySchema }) id: number,
     @Body({ schema: shareCreateSchema }) createDto: ShareCreateDto,
@@ -53,6 +64,7 @@ export class ShareController {
 
   /** 撤销（幂等）。物化撤销：写入后永久失效，重新发布也不复活 */
   @Delete('resume/:id/shares/:shareId')
+  @ManageShares()
   revoke(
     @Param('id', { schema: resumePrimaryKeySchema }) id: number,
     @Param('shareId') shareId: string,
@@ -118,12 +130,14 @@ export class ShareController {
 
   /** 本人所有分享链接（可按状态 / 简历筛选） */
   @Get('shares')
+  @ManageShares()
   list(@Query({ schema: shareListQuerySchema }) query: ShareListQueryDto, @CurrentUser() currentUser: AuthUser) {
     return this.shareService.listOwned(query, currentUser)
   }
 
   /** 单条详情：元信息 + 事件统计（被看几次、下载过几次） */
   @Get('shares/:id')
+  @ManageShares()
   detail(@Param('id') id: string, @CurrentUser() currentUser: AuthUser) {
     return this.shareService.getOwnedDetail(id, currentUser)
   }
@@ -135,6 +149,7 @@ export class ShareController {
    * 改它们等于换了一条链接 —— 应当"新建 + 撤销旧的"，否则这条链接的历史事件会张冠李戴。
    */
   @Patch('shares/:id')
+  @ManageShares()
   update(
     @Param('id') id: string,
     @Body({ schema: shareUpdateSchema }) updateDto: ShareUpdateDto,
@@ -145,6 +160,7 @@ export class ShareController {
 
   /** 按链接 id 撤销（管理页用；与 `DELETE resume/:id/shares/:shareId` 等价） */
   @Delete('shares/:id')
+  @ManageShares()
   revokeById(@Param('id') id: string, @CurrentUser() currentUser: AuthUser) {
     return this.shareService.revokeOwnedById(id, currentUser)
   }

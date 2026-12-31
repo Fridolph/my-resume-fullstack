@@ -50,6 +50,11 @@ export class UserController {
    * 不在 service 里预查（预查挡不住并发）。
    */
   @Patch('me')
+  @Authorize({
+    operation: ['edit', 'Account.Profile'],
+    message: '当前身份不能修改账号',
+    errorCode: API_ERROR_CODES.USER_UPDATE_FORBIDDEN,
+  })
   updateMe(@Body({ schema: updateUserSchema }) updateUserDto: UpdateUserDto, @CurrentUser() currentUser: AuthUser) {
     return this.userService.update(currentUser.userId, updateUserDto, currentUser)
   }
@@ -101,6 +106,11 @@ export class UserController {
    * Controller 不信任请求体中的操作者信息；目标归属与管理权限交给 Service 判断。
    */
   @Patch(':id')
+  @Authorize({
+    operation: ['edit', 'Account.Profile'],
+    message: '当前身份不能修改账号',
+    errorCode: API_ERROR_CODES.USER_UPDATE_FORBIDDEN,
+  })
   update(
     @Param('id', { schema: userIdSchema }) id: string,
     @Body({ schema: updateUserSchema }) updateUserDto: UpdateUserDto,
@@ -116,6 +126,11 @@ export class UserController {
    * 成功后递增会话版本，使该用户已有的访问令牌全部失效。
    */
   @Patch(':id/password')
+  @Authorize({
+    operation: ['edit', 'Account.Profile'],
+    message: '当前身份不能修改账号',
+    errorCode: API_ERROR_CODES.USER_PASSWORD_CHANGE_FORBIDDEN,
+  })
   changePassword(
     @Param('id', { schema: userIdSchema }) id: string,
     @Body({ schema: changePasswordSchema }) changePasswordDto: ChangePasswordDto,

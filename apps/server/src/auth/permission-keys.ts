@@ -57,6 +57,7 @@ export const ALL_PERMISSION_KEYS: readonly PermissionKey[] = Object.values(PERMI
  * 这里存在的意义是"新库初始化时，每个角色默认拥有什么"，也就是 seed 的输入。
  */
 export const ROLE_PERMISSION_PRESETS = {
+  guest: [PERMISSION_KEYS.RESUME_PROFILE_VIEW, PERMISSION_KEYS.ADMIN_CONSOLE_VIEW],
   user: [PERMISSION_KEYS.RESUME_PROFILE_VIEW, PERMISSION_KEYS.RESUME_DISPLAY_EDIT, PERMISSION_KEYS.AI_TALK_CHAT_CREATE],
   // admin **刻意不含** AUDIT_LOG_VIEW：审计的查阅权集中在超管，
   // 避免"多个角色都能看审计"把责任边界摊薄（也让审计本身更难被质疑）。
