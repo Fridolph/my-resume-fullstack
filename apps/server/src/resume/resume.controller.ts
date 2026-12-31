@@ -49,7 +49,7 @@ export class ResumeController {
   }
 
   /**
-   * 读取本人完整草稿，含编辑所需全部内容；此接口不是公开展示入口。
+   * 登录用户的默认选择限定本人工作区。
    */
   /**
    * 默认展示的简历草稿（首页用）。
@@ -89,6 +89,7 @@ export class ResumeController {
     return this.resumeService.findPublished(id)
   }
 
+  /** 本人或有全站管理资格的超管读取，公开读取仍要求已发布。 */
   @Get(':id/draft')
   findDraft(@Param('id', { schema: resumePrimaryKeySchema }) id: number, @CurrentUser() currentUser: AuthUser) {
     return this.resumeService.findDraft(id, currentUser)
@@ -107,7 +108,7 @@ export class ResumeController {
   }
 
   /**
-   * 重命名本人简历（只改内部名称，不动正文）。
+   * 重命名可管理的简历（只改内部名称，不动正文）。
    *
    * 用 PATCH 而不是 PUT：这是一处局部修改，不是整份资源的替换；
    * 请求体由 `renameResumeSchema` 收窄到只有一个 `name`。
@@ -122,10 +123,10 @@ export class ResumeController {
   }
 
   /**
-   * 删除本人简历（**物理删除**）：简历与其草稿一并消失，没有恢复入口 ——
+   * 删除可管理的简历（**物理删除**）：简历与其草稿一并消失，没有恢复入口 ——
    * 所以前端必须保留二次确认（见 DAO-033 的口径说明）。
    */
-  /** 设为默认展示，取消本人其他默认；返回 `{ id }`，调用方重新读取列表。 */
+  /** 设为默认展示，取消目标作者的其他默认；返回 `{ id }`，调用方重新读取列表。 */
   @Patch(':id/default')
   setDefault(
     @Param('id', { schema: resumePrimaryKeySchema }) id: number,
@@ -156,7 +157,7 @@ export class ResumeController {
     return this.resumeService.setPublished(id, resumePublishDto.published, currentUser, { requestId: traceId })
   }
 
-  /** 设置本人简历的收录意图；事务内审计，不能借此发布或修改正文。 */
+  /** 设置可管理简历的收录意图；事务内审计，不能借此发布或修改正文。 */
   @Patch(':id/indexing')
   setIndexing(
     @Param('id', { schema: resumePrimaryKeySchema }) id: number,

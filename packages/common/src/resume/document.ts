@@ -830,3 +830,11 @@ export const publishedResumeSchema = resumeSummarySchema
   .extend({ publishedAt: z.iso.datetime(), ownedByMe: z.boolean() })
 export type PublishedResume = z.infer<typeof publishedResumeSchema>
 export type PublishedResumePage = PagedResult<PublishedResume>
+
+/** 归属标签仅用于超管清单，不向普通管理员分发用户标识或联系方式。 */
+export const managedResumeSchema = resumeSummarySchema.extend({
+  ownerName: z.string(),
+  ownerRoles: z.array(z.string()),
+})
+export type ManagedResume = z.infer<typeof managedResumeSchema>
+export type ManagedResumePage = PagedResult<ManagedResume>

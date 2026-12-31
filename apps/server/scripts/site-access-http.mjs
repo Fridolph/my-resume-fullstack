@@ -119,9 +119,49 @@ try {
   await call(second, 'PATCH', path + '/publish', 404, { published: false })
   await call(second, 'PATCH', path + '/default', 404)
   await call(second, 'GET', '/resume/' + privateDraft.resume.id + '/draft', 404)
+  // 超管个人列表仍只列本人。跨账号路径保留目标归属，所有审计与修改人取真实操作者。
+  const managed = '/resume/managed'
+  await call(null, 'GET', managed, 401)
+  await call(first, 'GET', managed, 403)
+  await call(viewer, 'GET', managed, 403)
+  assert.equal((await call(owner, 'GET', '/resume', 200)).total, 0)
+  const site = await call(owner, 'GET', managed, 200)
+  assert.equal(site.total, 3)
+  assert.ok(site.items.every(item => item.ownerRoles.includes('admin') && !('document' in item)))
+  const one = await call(owner, 'GET', managed + '?published=false&q=first', 200)
+  assert.equal(one.total, 1)
+  const managedPath = '/resume/' + privateDraft.resume.id
+  const found = await call(owner, 'GET', managedPath + '/draft', 200)
+  await call(owner, 'PATCH', managedPath, 200, { name: '已校对' })
+  const revisionBody = { document: found.document, expectedRevision: found.revision }
+  const saved = await call(owner, 'PUT', managedPath + '/draft', 200, revisionBody)
+  assert.equal(saved.revision, found.revision + 1)
+  await call(first, 'PUT', managedPath + '/draft', 409, revisionBody)
+  await call(owner, 'PATCH', managedPath + '/display', 200, { display: found.document.display })
+  await call(owner, 'GET', managedPath + '/pdf-config', 200)
+  const meta = await db.resume.findUniqueOrThrow({ where: { id: privateDraft.resume.id }, include: { draft: true } })
+  assert.equal(meta.workspaceUserId, first.userId)
+  assert.equal(meta.draft.updatedBy, owner.userId)
+  await call(owner, 'PATCH', managedPath + '/publish', 200, { published: true })
+  await call(owner, 'PATCH', otherPath + '/default', 200)
+  await Promise.all([call(owner, 'PATCH', managedPath + '/default', 200), call(first, 'PATCH', path + '/default', 200)])
+  assert.equal(await db.resume.count({ where: { workspaceUserId: first.userId, isDefault: true } }), 1)
+  await call(owner, 'PATCH', managedPath + '/default', 200)
+  assert.equal((await call(first, 'GET', '/resume/default', 200)).resume.id, privateDraft.resume.id)
+  assert.equal((await call(second, 'GET', '/resume/default', 200)).resume.id, other.resume.id)
+  await call(owner, 'DELETE', managedPath, 200)
+  await call(first, 'GET', managedPath + '/draft', 404)
+  assert.equal(
+    await db.auditLog.count({
+      where: { action: 'resume.delete', actorId: owner.userId, resourceId: String(privateDraft.resume.id) },
+    }),
+    1,
+  )
+  await call(first, 'PATCH', path + '/default', 200)
   const link = await call(first, 'POST', path + '/shares', 201, { expiresIn: '7d' })
   await call(second, 'GET', '/shares/' + link.id, 404)
   await call(second, 'DELETE', '/shares/' + link.id, 404)
+  await call(owner, 'GET', '/shares/' + link.id, 200)
   const before = await db.auditLog.count()
   const pdf = { config: defaultResumePdfConfig(), expectedConfig: null }
   const input = { expectedRevision: draft.revision, document: draft.document }
@@ -159,6 +199,8 @@ try {
   await call(second, 'GET', '/auth/info', 401)
   await call(owner, 'DELETE', '/user/' + second.userId, 200)
   assert.equal((await call(first, 'GET', catalog, 200)).total, 0)
+  assert.equal((await call(owner, 'GET', managed, 200)).total, 0)
+  await call(owner, 'GET', otherPath + '/draft', 404)
   console.log('隔离角色与简历链路通过，HTTP 请求数', checked)
 } finally {
   await db.$disconnect()

@@ -24,7 +24,7 @@ export class ResumePdfConfigController {
     return this.configs.savePreset(input, user)
   }
 
-  /** 只读本人配置，用于识别公开页是否具有保存资格。 */
+  /** 单份配置复用简历访问范围，公共预设仍限本人。 */
   @Get(':id/pdf-config')
   getConfig(@Param('id', { schema: resumePrimaryKeySchema }) id: number, @CurrentUser() user: AuthUser) {
     return this.configs.getConfig(id, user)

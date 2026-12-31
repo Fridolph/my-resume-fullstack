@@ -13,12 +13,17 @@ import {
   resumePdfExportSchema,
   resumeSummarySchema,
   publishedResumeSchema,
+  managedResumeSchema,
   saveResumeDraftSchema,
 } from '@rs/common'
 import { auditQuerySchema } from '../src/audit/dto/audit-query.schema'
 import { loginSchema } from '../src/auth/dto/login.schema'
 import { resumeIndexingSchema } from '../src/resume/dto/resume-indexing.schema'
-import { publishedResumeListSchema, resumeListSchema } from '../src/resume/dto/resume-list.schema'
+import {
+  managedResumeListSchema,
+  publishedResumeListSchema,
+  resumeListSchema,
+} from '../src/resume/dto/resume-list.schema'
 import { resumePublishSchema } from '../src/resume/dto/resume-publish.schema'
 import { shareCreateSchema } from '../src/share/dto/share-create.schema'
 import { shareListQuerySchema } from '../src/share/dto/share-list.schema'
@@ -79,6 +84,9 @@ schemas.CreateResume = describeSchema(createResumeSchema)
 schemas.CreateResume.properties.document = ref('ResumeDraftInput')
 schemas.SaveResumeDraft = describeSchema(saveResumeDraftSchema)
 schemas.SaveResumeDraft.properties.document = ref('ResumeDocument')
+schemas.ManagedResume = describeSchema(managedResumeSchema, 'output')
+schemas.ManagedResume.properties.updatedAt.format = 'date-time'
+schemas.ManagedResume.properties.publishedAt.format = 'date-time'
 schemas.PublishedResume = describeSchema(publishedResumeSchema, 'output')
 schemas.PublishedResume.properties.updatedAt.format = 'date-time'
 schemas.ResumeSummary = describeSchema(resumeSummarySchema, 'output')
@@ -126,6 +134,10 @@ syncQuery('/resume', resumeListSchema, {
   pageSize: { ...describeSchema(resumeListSchema.shape.pageSize), default: 20 },
   sort: { ...describeSchema(resumeListSchema.shape.sort), default: 'updatedAt' },
   order: { ...describeSchema(resumeListSchema.shape.order), default: 'desc' },
+})
+syncQuery('/resume/managed', managedResumeListSchema, {
+  page: { ...describeSchema(resumeListSchema.shape.page), default: 1 },
+  pageSize: { ...describeSchema(resumeListSchema.shape.pageSize), default: 20 },
 })
 syncQuery('/resume/published', publishedResumeListSchema, {
   page: { ...describeSchema(resumeListSchema.shape.page), default: 1 },

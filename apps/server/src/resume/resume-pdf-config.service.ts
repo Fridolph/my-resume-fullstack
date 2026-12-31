@@ -14,6 +14,7 @@ import {
   type ResumePdfConfigResponse,
   type ResumePdfConfigUpdateDto,
 } from '@rs/common'
+import { resumeScope } from './resume-scope'
 import { Prisma } from '../generated/prisma/client'
 import type { AuthUser } from '../common/http-context'
 import { PrismaService } from '../prisma/prisma.service'
@@ -55,10 +56,10 @@ export class ResumePdfConfigService {
     })
   }
 
-  /** 本人草稿配置；他人、不存在与已删除统一 404，不泄漏是否存在。 */
+  /** 单份草稿配置复用简历访问范围；不可访问、不存在与已删除统一 404，不泄漏是否存在。 */
   async getConfig(id: number, user: AuthUser): Promise<ResumePdfConfigResponse> {
     const draft = await this.prisma.resumeDraft.findFirst({
-      where: { resume: { id, workspaceUserId: user.userId, workspace: { user: { deletedAt: null } } } },
+      where: { resume: { id, ...resumeScope(user) } },
     })
     if (!draft) throw new NotFoundException('简历不存在或不可访问')
     return { config: resumeDocumentSchema.parse(draft.document).display.pdf ?? null }
@@ -72,7 +73,7 @@ export class ResumePdfConfigService {
     this.assertEditable(user)
     return this.prisma.$transaction(async tx => {
       const draft = await tx.resumeDraft.findFirst({
-        where: { resume: { id, workspaceUserId: user.userId, workspace: { user: { deletedAt: null } } } },
+        where: { resume: { id, ...resumeScope(user) } },
       })
       if (!draft) throw new NotFoundException('简历不存在或不可访问')
       const document = resumeDocumentSchema.parse(draft.document)

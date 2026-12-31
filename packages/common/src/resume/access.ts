@@ -9,6 +9,7 @@ export function resumeAccess(identity?: { roleKeys: readonly string[]; permissio
   const consoleView = permissions.includes('Admin.Console:view')
   return {
     edit,
+    manageAll: superAdmin && consoleView && edit,
     browsePublished: manager && consoleView && permissions.includes('Resume.Profile:view'),
     audit: superAdmin && permissions.includes('Audit.Log:view'),
   }

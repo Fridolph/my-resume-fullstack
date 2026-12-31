@@ -78,3 +78,18 @@ it('发布清单要求管理身份、后台入口和浏览授权同时满足', (
   }
   for (const role of ['guest', 'user']) expect(() => check(handler, [role], ALL_PERMISSION_KEYS)).toThrow()
 })
+
+it('全站管理只对具备控制台与编辑权限的超管开放', () => {
+  const handler = ResumeCatalogController.prototype.listManaged
+  expect(check(handler, ['super_admin'], ALL_PERMISSION_KEYS)).toBe(true)
+  for (const role of ['admin', 'guest', 'user']) expect(() => check(handler, [role], ALL_PERMISSION_KEYS)).toThrow()
+  for (const required of ['Admin.Console:view', 'Resume.Sections:edit']) {
+    expect(() =>
+      check(
+        handler,
+        ['super_admin'],
+        ALL_PERMISSION_KEYS.filter(key => key !== required),
+      ),
+    ).toThrow()
+  }
+})

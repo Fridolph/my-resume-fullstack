@@ -5,6 +5,7 @@ import { API_ERROR_CODES } from '../common/error-codes'
 import type { AuthUser } from '../common/http-context'
 import { PrismaService } from '../prisma/prisma.service'
 import type { Prisma } from '../generated/prisma/client'
+import { resumeScope } from '../resume/resume-scope'
 import { ResumeService } from '../resume/resume.service'
 import { PostgresShareEventSink } from './share-event.sink'
 import type { ShareLinkDetail, ShareLinkListItem, ShareVisitorContext } from './share.types'
@@ -59,15 +60,15 @@ export class ShareService {
   ) {}
 
   /**
-   * 已发布的本人简历才能创建链接。与取消发布使用同一工作区事务锁，
+   * 已发布且可管理的简历才能创建链接。与取消发布使用同一工作区事务锁，
    * 防止建链在取消发布的批量撤销之后写入，导致重新发布时出现旧链接。
    */
   async create(resumeId: number, input: ShareCreateDto, user: AuthUser): Promise<ShareLinkSummary> {
     return this.prisma.$transaction(
       async transaction => {
-        await this.resumeService.lockWorkspace(transaction, user)
+        const workspaceUserId = await this.resumeService.lockWorkspace(transaction, user, resumeId)
         const resume = await transaction.resume.findFirst({
-          where: { id: resumeId, workspaceUserId: user.userId, workspace: { user: { deletedAt: null } } },
+          where: { id: resumeId, ...resumeScope(user), workspaceUserId },
           select: { id: true, publishedAt: true },
         })
         if (!resume) {
@@ -110,7 +111,7 @@ export class ShareService {
       where: {
         id: shareId,
         resumeId,
-        resume: { workspaceUserId: user.userId, workspace: { user: { deletedAt: null } } },
+        resume: resumeScope(user),
       },
       select: { id: true, revokedAt: true },
     })
@@ -247,11 +248,10 @@ export class ShareService {
 
   // ── 发布管理页（R4）──────────────────────────────────────────────────
   //
-  // 这些方法都只返回**本人**的链接（`resume.workspaceUserId`）。管理页与简历列表
-  // 用同一套归属口径：别人的链接不是"被过滤掉"，而是**根本查不到** —— 越权语义一致。
+  // 本人管理与超管全站范围沿用简历归属条件。发布摘要查询无权取得这里的链接凭证。
 
   /**
-   * 本人的分享链接列表。
+   * 当前可管理的分享链接列表。
    *
    * 状态筛选的 where **必须覆盖全集**（有效 / 过期 / 已撤销），否则管理页会出现
    * "三档都查不到"的链接 —— 那种情况最容易被当成数据丢了。
@@ -270,7 +270,7 @@ export class ShareService {
     const where: Prisma.ShareLinkWhereInput = {
       ...statusWhere,
       ...(query.resumeId === undefined ? {} : { resumeId: query.resumeId }),
-      resume: { workspaceUserId: user.userId, workspace: { user: { deletedAt: null } } },
+      resume: resumeScope(user),
     }
 
     const [total, rows] = await this.prisma.$transaction([
@@ -376,7 +376,7 @@ export class ShareService {
    */
   private async findOwned(shareId: string, user: AuthUser) {
     const row = await this.prisma.shareLink.findFirst({
-      where: { id: shareId, resume: { workspaceUserId: user.userId, workspace: { user: { deletedAt: null } } } },
+      where: { id: shareId, resume: resumeScope(user) },
       include: { resume: { select: { name: true, publishedAt: true } } },
     })
 

@@ -9,6 +9,7 @@ export type CaslOperation =
   | ['create', 'Upload.File']
   | ['manage', 'Share.Link']
   | ['view', 'Resume.Publications']
+  | ['manage', 'Resume.All']
 
 type AppAbility = Ability<CaslOperation>
 
@@ -24,6 +25,7 @@ export function createAbilityForUser(user: AuthUser): AppAbility {
   }
   // 分享管理接口直接返回访问凭证，读列表与变更授权使用同一门槛。
   const access = resumeAccess(user)
+  if (access.manageAll) rules.push({ action: 'manage', subject: 'Resume.All' })
   if (access.browsePublished) rules.push({ action: 'view', subject: 'Resume.Publications' })
   if (access.edit) {
     rules.push({ action: 'manage', subject: 'Share.Link' })

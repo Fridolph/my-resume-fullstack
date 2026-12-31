@@ -51,7 +51,7 @@ export class ShareController {
     private readonly pdf: ResumePdfService,
   ) {}
 
-  /** 建链接：要求简历属于本人且**已发布** */
+  /** 建链接：要求可管理的简历**已发布** */
   @Post('resume/:id/shares')
   @ManageShares()
   create(
@@ -128,7 +128,7 @@ export class ShareController {
   // 路径用 `shares`（复数）而不是 `share/:token`：复数表示"我的一堆链接"，
   // 单数 + token 表示"凭券读取"。两者语义不同，不该长得像。
 
-  /** 本人所有分享链接（可按状态 / 简历筛选） */
+  /** 当前可管理的分享链接（可按状态 / 简历筛选） */
   @Get('shares')
   @ManageShares()
   list(@Query({ schema: shareListQuerySchema }) query: ShareListQueryDto, @CurrentUser() currentUser: AuthUser) {

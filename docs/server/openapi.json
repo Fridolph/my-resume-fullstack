@@ -47,7 +47,7 @@
         "tags": ["Resume"],
         "summary": "下载与预览摘要一致的简历 PDF",
         "operationId": "downloadResumePdf",
-        "description": "登录后可下载已发布简历，草稿来源限本人。documentHash 是完整文档 canonicalResumeJson UTF-8 字节的 SHA-256 小写十六进制摘要。pdfConfig 可覆盖本次导出样式。文档或展示配置变化返回 409。",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。登录后可下载已发布简历，草稿来源需有对应访问资格。documentHash 是完整文档 canonicalResumeJson UTF-8 字节的 SHA-256 小写十六进制摘要。pdfConfig 可覆盖本次导出样式。文档或展示配置变化返回 409。",
         "parameters": [
           {
             "name": "id",
@@ -859,7 +859,7 @@
       "patch": {
         "tags": ["Resume"],
         "summary": "只更新展示配置（主题 / 版式 / 背景 / 显隐）",
-        "description": "需要 Resume.Display:edit 及本人简历。整体保存 display，保留最新服务端 PDF 配置，正文 revision 不变；同一次读写间文档变化返回 409。",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。需要 Resume.Display:edit 及简历访问权限。整体保存 display，保留最新服务端 PDF 配置，正文 revision 不变；同一次读写间文档变化返回 409。",
         "operationId": "updateResumeDisplay",
         "requestBody": {
           "required": true,
@@ -923,7 +923,7 @@
       "patch": {
         "tags": ["Resume"],
         "summary": "设为默认展示（并取消其他默认）",
-        "description": "返回**哪一份成了默认**。列表现在是分页的，返回「整份列表」既昂贵又语义含混（是第几页？），所以收敛成 `{ id }`；调用方重新拉取列表即可。",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。返回**哪一份成了默认**。列表现在是分页的，返回「整份列表」既昂贵又语义含混（是第几页？），所以收敛成 `{ id }`；调用方重新拉取列表即可。",
         "operationId": "setDefaultResume",
         "responses": {
           "200": {
@@ -994,7 +994,7 @@
       "patch": {
         "tags": ["Resume"],
         "summary": "发布 / 取消发布（幂等）",
-        "description": "发布后访客可读取当前文档。取消发布同时清除该简历的默认标记并撤销其现有分享链接。重复发布保留首次发布时间。",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。发布后访客可读取当前文档。取消发布同时清除该简历的默认标记并撤销其现有分享链接。重复发布保留首次发布时间。",
         "operationId": "setResumePublished",
         "requestBody": {
           "required": true,
@@ -1075,7 +1075,7 @@
       ],
       "get": {
         "tags": ["Resume"],
-        "summary": "读取本人完整草稿",
+        "summary": "读取可管理的完整草稿",
         "operationId": "getResumeDraft",
         "responses": {
           "200": {
@@ -1090,11 +1090,12 @@
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
           }
-        }
+        },
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。"
       },
       "put": {
         "tags": ["Resume"],
-        "summary": "按 revision 原子保存本人草稿",
+        "summary": "按 revision 原子保存可管理的草稿",
         "operationId": "saveResumeDraft",
         "requestBody": {
           "required": true,
@@ -1125,7 +1126,8 @@
           "409": {
             "$ref": "#/components/responses/ResumeDraftConflict"
           }
-        }
+        },
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。"
       }
     },
     "/resume/public": {
@@ -1192,7 +1194,7 @@
       ],
       "patch": {
         "tags": ["Resume"],
-        "summary": "重命名本人简历（只改内部名称，不动正文）",
+        "summary": "重命名可管理的简历（只改内部名称，不动正文）",
         "operationId": "renameResume",
         "requestBody": {
           "required": true,
@@ -1220,11 +1222,12 @@
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
           }
-        }
+        },
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。"
       },
       "delete": {
         "tags": ["Resume"],
-        "summary": "删除本人简历（重复删除返回 404）",
+        "summary": "删除可管理的简历（重复删除返回 404）",
         "operationId": "deleteResume",
         "responses": {
           "200": {
@@ -1242,7 +1245,8 @@
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
           }
-        }
+        },
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。"
       }
     },
     "/resume/pdf-preset": {
@@ -1390,7 +1394,7 @@
             }
           }
         ],
-        "summary": "读取本人简历 PDF 配置",
+        "summary": "读取可管理的简历 PDF 配置",
         "operationId": "getResumePdfConfig",
         "responses": {
           "200": {
@@ -1439,7 +1443,8 @@
           "404": {
             "$ref": "#/components/responses/ResumeNotFound"
           }
-        }
+        },
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。"
       },
       "patch": {
         "tags": ["Resume"],
@@ -1455,9 +1460,9 @@
             }
           }
         ],
-        "summary": "保存本人简历 PDF 配置",
+        "summary": "保存可管理的简历 PDF 配置",
         "operationId": "saveResumePdfConfig",
-        "description": "本人须具备 Resume.Display:edit。expectedConfig 对比上次读取值（初次为 null）；并发状态变化返回 409，正文 revision 保持原值。",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。调用方须具备 Resume.Display:edit。expectedConfig 对比上次读取值（初次为 null）；并发状态变化返回 409，正文 revision 保持原值。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1541,8 +1546,8 @@
     "/resume/{id}/indexing": {
       "patch": {
         "tags": ["Resume"],
-        "summary": "设置本人简历的搜索引擎收录意图",
-        "description": "需要管理员角色及 Resume.Sections:edit。仅改 indexable，同事务审计，不改变正文 revision、发布、默认或分享；收录不代表公开访问权限。",
+        "summary": "设置可管理的简历的搜索引擎收录意图",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。需要管理员角色及 Resume.Sections:edit。仅改 indexable，同事务审计，不改变正文 revision、发布、默认或分享；收录不代表公开访问权限。",
         "parameters": [
           {
             "name": "id",
@@ -1650,8 +1655,8 @@
       ],
       "post": {
         "tags": ["Share"],
-        "summary": "给本人已发布简历创建分享链接",
-        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。today 取 UTC 当天末尾。其他值从当前时间计时。custom 时给 1–90 日。aiQuota 缺省或 null 为关闭。",
+        "summary": "给可管理的已发布简历创建分享链接",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。today 取 UTC 当天末尾。其他值从当前时间计时。custom 时给 1–90 日。aiQuota 缺省或 null 为关闭。",
         "operationId": "createResumeShare",
         "requestBody": {
           "required": true,
@@ -1729,7 +1734,7 @@
       ],
       "delete": {
         "tags": ["Share"],
-        "summary": "按简历和链接 ID 撤销本人分享",
+        "summary": "按简历和链接 ID 撤销可管理的分享",
         "operationId": "revokeResumeShare",
         "responses": {
           "200": {
@@ -1748,7 +1753,7 @@
             "$ref": "#/components/responses/ShareNotFound"
           }
         },
-        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
       }
     },
     "/share/{token}": {
@@ -1893,8 +1898,8 @@
     "/shares": {
       "get": {
         "tags": ["Share"],
-        "summary": "分页查询本人的分享链接",
-        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。按创建时间倒序，支持简历与链接状态筛选。已撤销优先于过期。",
+        "summary": "分页查询可管理的分享链接",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。按创建时间倒序，支持简历与链接状态筛选。已撤销优先于过期。",
         "operationId": "listMyShares",
         "responses": {
           "200": {
@@ -1984,7 +1989,7 @@
       ],
       "get": {
         "tags": ["Share"],
-        "summary": "查看本人链接详情与访问统计",
+        "summary": "查看可管理的链接详情与访问统计",
         "operationId": "getMyShare",
         "responses": {
           "200": {
@@ -2019,12 +2024,12 @@
             "$ref": "#/components/responses/ShareNotFound"
           }
         },
-        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
       },
       "patch": {
         "tags": ["Share"],
-        "summary": "更新本人链接的标签或备注",
-        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。至少更新一个字段。null 清空。有效期、下载权限及凭证需要创建新链接。",
+        "summary": "更新可管理的链接的标签或备注",
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。至少更新一个字段。null 清空。有效期、下载权限及凭证需要创建新链接。",
         "operationId": "updateMyShare",
         "requestBody": {
           "required": true,
@@ -2060,7 +2065,7 @@
       },
       "delete": {
         "tags": ["Share"],
-        "summary": "按链接 ID 撤销本人分享",
+        "summary": "按链接 ID 撤销可管理的分享",
         "operationId": "revokeMyShare",
         "responses": {
           "200": {
@@ -2076,7 +2081,7 @@
             "$ref": "#/components/responses/ShareNotFound"
           }
         },
-        "description": "需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
+        "description": "默认限本人，具备全站管理资格的超管可跨账号操作。需 admin 或 super_admin 与 Resume.Sections:edit，按资源归属校验。"
       }
     },
     "/upload/files": {
@@ -2248,6 +2253,68 @@
           }
         ],
         "description": "管理员或超管需同时具备 Admin.Console:view 和 Resume.Profile:view。按发布时间和 id 倒序，不接受未发布筛选，不返回分享链接。"
+      }
+    },
+    "/resume/managed": {
+      "get": {
+        "tags": ["Resume"],
+        "summary": "分页查看全站简历与作者角色",
+        "operationId": "listManagedResumes",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ManagedResumePageSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "按简历名、登录名或昵称模糊搜索",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "published",
+            "in": "query",
+            "description": "只看已发布（true）/ 只看未发布（false）；不传 = 全部",
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            }
+          }
+        ],
+        "description": "仅 super_admin 且持有 Admin.Console:view 和 Resume.Sections:edit。按简历名、登录名或昵称搜索，包含草稿与已发布简历。"
       }
     }
   },
@@ -8397,6 +8464,96 @@
         },
         "required": ["id", "name", "locale", "isDefault", "updatedAt", "publishedAt", "ownedByMe"],
         "additionalProperties": false
+      },
+      "ManagedResumePage": {
+        "type": "object",
+        "required": ["items", "total", "page", "pageSize"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedResume"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "ManagedResume": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "locale": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[A-Za-z0-9-]+$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "indexable": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "ownerRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "locale",
+          "revision",
+          "updatedAt",
+          "isDefault",
+          "indexable",
+          "publishedAt",
+          "ownerName",
+          "ownerRoles"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -9067,6 +9224,28 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/PublishedResumePage"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ManagedResumePageSuccess": {
+        "description": "分页查看全站简历与作者角色",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ApiSuccess"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ManagedResumePage"
                     }
                   }
                 }

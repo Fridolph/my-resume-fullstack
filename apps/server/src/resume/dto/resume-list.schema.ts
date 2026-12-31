@@ -51,3 +51,9 @@ export type ResumeListDto = z.infer<typeof resumeListSchema>
 /** 公开清单固定过滤已发布状态，禁止通过查询串改写状态或所属账号。 */
 export const publishedResumeListSchema = resumeListSchema.pick({ page: true, pageSize: true, q: true }).strict()
 export type PublishedResumeListDto = z.infer<typeof publishedResumeListSchema>
+
+/** 全站清单可按账号、简历名、发布状态筛选。排序固定为草稿最近更新优先。 */
+export const managedResumeListSchema = resumeListSchema
+  .pick({ page: true, pageSize: true, q: true, published: true })
+  .strict()
+export type ManagedResumeListDto = z.infer<typeof managedResumeListSchema>
