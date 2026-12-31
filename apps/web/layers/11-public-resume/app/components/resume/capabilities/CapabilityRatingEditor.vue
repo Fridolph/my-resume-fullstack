@@ -49,14 +49,6 @@ function add() {
       </select></label
     >
     <label class="grid gap-1 text-sm"
-      >每组预览条目数<input
-        v-model.number="view.previewItemCount"
-        type="number"
-        min="1"
-        max="5"
-        class="rounded border p-2"
-    /></label>
-    <label class="grid gap-1 text-sm"
       >自评依据<textarea
         v-model="data.ratingScale.basis"
         maxlength="1000"

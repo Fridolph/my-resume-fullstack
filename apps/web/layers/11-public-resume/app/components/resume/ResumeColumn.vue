@@ -95,7 +95,6 @@ const emit = defineEmits<{
 
       <ResumeSectionRenderer
         :document="document"
-        compact-skills
         :section="item"
         :content="contentBySection.get(item.id) ?? content"
         :options="options"
