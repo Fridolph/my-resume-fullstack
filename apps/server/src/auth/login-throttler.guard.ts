@@ -20,8 +20,8 @@ import { API_ERROR_CODES } from '../common/error-codes'
  * **刻意不做全局限流**：全局限制会顺带节流"公开简历页读取"和前端轮询，
  * 那是另一个产品决策（防 DoS），与"防密码爆破"不是同一件事。本轮只收 auth 面。
  *
- * 而"防爆破"之所以必须做：`auth.service.login()` 里有一次 `verifyPassword`（bcrypt，
- * CPU 密集）。不限流意味着攻击者可以无限次尝试，**每次都在服务端跑一次密码哈希** ——
+ * 而"防爆破"之所以必须做：`auth.service.login()` 里有一次 `verifyPassword`（scrypt，
+ * 消耗 CPU 和内存）。不限流意味着攻击者可以无限次尝试，**每次都在服务端跑一次密码哈希** ——
  * 既是密码爆破通道，也是一条廉价的 CPU 打满路径。
  *
  * 守卫在 Controller **之前**执行，所以被限流的请求根本不会跑到 `verifyPassword`，
@@ -33,7 +33,7 @@ import { API_ERROR_CODES } from '../common/error-codes'
  *   要跨实例需接 Redis storage（本仓 `compose.yaml` 与依赖里**都没有 Redis**）。
  * - **按 IP 计数**：同一出口（NAT / 办公室）共享额度；换 IP 即可绕过。
  * - **反向代理后 `req.ip` 是代理地址**，需 Express 的 `trust proxy` 才是真实客户端 IP。
- *   没配时这条限流会退化成"全站共享一份额度" —— 部署到反代之后必须补。
+ *   单层反代由部署配置 TRUST_PROXY_HOPS=1 开启，入口应覆盖转发头，API 不得直接暴露到公网。
  * - 不防"低频撞库"（每分钟 4 次、持续数天）：那需要账号锁定或异常检测，属产品决策。
  */
 @Injectable()

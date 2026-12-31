@@ -39,6 +39,8 @@ export interface EnvConfig {
    * `development` 有默认值（两个 Nuxt 应用）；`production` 必须显式配置，缺失即启动失败。
    */
   CORS_ORIGINS: string[]
+  /** 仅受控单层入口可设置为 1，默认不信任转发头。 */
+  TRUST_PROXY_HOPS: 0 | 1
   /** 登录限流：窗口内允许的登录尝试次数（每个 IP）。默认 5 */
   LOGIN_THROTTLE_LIMIT: number
   /** 登录限流窗口长度，**毫秒**（throttler v5 起单位是毫秒）。默认 60000 */
@@ -201,6 +203,11 @@ export function validateEnv(raw: Record<string, unknown>): EnvConfig {
     errors.push(`LOGIN_THROTTLE_TTL_MS 必须是正整数（毫秒），当前是 "${throttleTtlRaw}"`)
   }
 
+  const proxyHops = String(raw.TRUST_PROXY_HOPS ?? '0').trim() || '0'
+  if (proxyHops !== '0' && proxyHops !== '1') {
+    errors.push('TRUST_PROXY_HOPS 只支持直连 0 或受控单层反代 1')
+  }
+
   if (errors.length > 0) {
     throw new Error(`环境变量校验失败：\n  - ${errors.join('\n  - ')}`)
   }
@@ -216,6 +223,7 @@ export function validateEnv(raw: Record<string, unknown>): EnvConfig {
     LOG_FILE_ENABLED: logFileEnabled,
     LOG_FILE_DIR: logFileDir,
     CORS_ORIGINS: corsOrigins,
+    TRUST_PROXY_HOPS: proxyHops === '1' ? 1 : 0,
     LOGIN_THROTTLE_LIMIT: loginThrottleLimit,
     LOGIN_THROTTLE_TTL_MS: loginThrottleTtlMs,
   }

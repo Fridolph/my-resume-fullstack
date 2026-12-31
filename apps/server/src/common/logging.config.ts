@@ -53,6 +53,14 @@ const FILE_ROTATION = {
 const SILENT_PATHS = new Set(['/api/health', '/health'])
 
 /**
+ * 查询参数可能包含用户搜索词，分享路径包含访问凭据。
+ * 访问日志和异常日志共用脱敏规则，保留原始请求供路由及响应使用。
+ */
+export function logRequestPath(url: string): string {
+  return url.split('?')[0].replace(/(\/share\/)[^/]+/i, '$1[redacted]')
+}
+
+/**
  * 凭据字段的**兜底**脱敏路径。
  *
  * ⚠️ 这是第二层，不是第一层。第一层在下面的 `serializers.req` —— 它**根本不带出 `headers`**，
@@ -144,7 +152,7 @@ export function buildPinoHttpOptions(settings: LoggingSettings): Options {
         return {
           id: serialized.id,
           method: serialized.method,
-          url: serialized.url,
+          url: serialized.url && logRequestPath(serialized.url),
           remoteAddress: serialized.remoteAddress,
           userAgent: serialized.headers?.['user-agent'],
         }

@@ -224,6 +224,20 @@ PORT=4049
 
 如需覆盖 Nuxt 开发服务器端口，可修改相应应用的 `dev` script，或在启动命令中传入 `--port`。
 
+## ECS 部署
+
+[ECS 部署操作手册](./docs/dev/19_ECS_镜像部署.md)提供镜像仓库和 SSH 离线包两种交付方式。构建机负责打包，ECS 用 [生产 Compose](./deploy/ecs/compose.yaml) 启动三个服务、独立的 PostgreSQL 18 和上传卷。根目录 `docker-compose.yaml` 只供本地开发。开发库、学习账号和上传目录不会随镜像迁移。
+
+| 服务 | ECS 上的反向代理目标 | 宿主机检查 |
+| --- | --- | --- |
+| Web | `127.0.0.1:4041` | `/my-resumes` |
+| Admin | `127.0.0.1:4047` | `/login` |
+| API 和上传文件 | `127.0.0.1:4049` | `/api/health` |
+
+1. 核对 ECS 架构、域名与证书，用 [build.sh](./deploy/ecs/build.sh) 构建同版本三端镜像，按需运行[隔离验收](./deploy/ecs/__tests__/stack.sh)。
+2. 用 [bundle.sh](./deploy/ecs/bundle.sh) 归档运行文件。ECS 用 [stack.sh](./deploy/ecs/stack.sh) 依次执行 `init`、`check`、拉取或导入镜像、`migrate`、`bootstrap` 和 `deploy`。仅在新库上执行首次账号初始化，生产环境禁止执行开发 seed。
+3. 按 [Nginx 示例](./deploy/ecs/nginx.conf.example) 接入 HTTPS。先备份旧配置并检查新服务，绑定站点作者、发布简历并设为默认后，Web 首页才会显示内容。镜像回退保留数据库与上传文件，数据恢复需另行验证。
+
 ## 常用脚本
 
 ```bash
@@ -305,7 +319,7 @@ pnpm --filter @rs/server test:resume:pdf:http
 ```
 
 后两项为真实浏览器/HTTP 隔离验收；HTTP 测试使用固定身份和仓储替身，不连接项目数据库。
-服务器需要 Chromium 的系统依赖与中文字体；本轮未修改部署配置。方案、资源策略和验收记录见
+[ECS 的 API 镜像](./deploy/ecs/Dockerfile)已安装与 Playwright 匹配的 Chromium、系统依赖和中文字体，非 root 运行并保留浏览器沙箱。方案、资源策略和验收记录见
 [导出与打印](./docs/dev/06_简历系统_导出与打印.md#11-2026-10-19双端分页预览与直接下载续作方案)。
 
 ### PDF 配置与个人公共预设

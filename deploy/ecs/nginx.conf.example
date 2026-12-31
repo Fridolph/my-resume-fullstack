@@ -1,0 +1,59 @@
+# 放在宿主机 nginx.conf 的 http 块所包含的 conf.d/ 下。
+# 替换三个示例域名和证书路径。证书需同时覆盖这三个域名。
+map $host $resume_fullstack_upstream {
+    default             "";
+    resume.example.com  127.0.0.1:4041;
+    admin.example.com   127.0.0.1:4047;
+    api.example.com     127.0.0.1:4049;
+}
+
+# 分享链接的路径中带凭据。访问日志不记录 URL、查询参数、Referer 或请求体。
+log_format resume_fullstack '$time_iso8601 $host $request_method $status '
+                            '$body_bytes_sent $request_time $upstream_http_x_request_id';
+
+server {
+    listen 80;
+    server_name resume.example.com admin.example.com api.example.com;
+    access_log /var/log/nginx/resume-fullstack.access.log resume_fullstack;
+    if ($resume_fullstack_upstream = "") { return 404; }
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
+    location / {
+        return 308 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name resume.example.com admin.example.com api.example.com;
+    ssl_certificate     /etc/letsencrypt/live/resume.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/resume.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    access_log /var/log/nginx/resume-fullstack.access.log resume_fullstack;
+    if ($resume_fullstack_upstream = "") { return 404; }
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Content-Type-Options nosniff always;
+
+    # 最多 10 个 5 MiB 文件，加 multipart 开销。应用仍逐个校验文件。
+    client_max_body_size 52m;
+
+    location / {
+        # 不指定 URI，保留 /api、/static/upload、/_nuxt、/share 和查询参数。
+        proxy_pass http://$resume_fullstack_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Forwarded "";
+        proxy_set_header Connection "";
+        proxy_cache off;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+    }
+}

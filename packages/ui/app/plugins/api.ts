@@ -42,8 +42,13 @@ export default defineNuxtPlugin({
   setup(nuxtApp) {
     const tokenRef = useCookie<string | null>(TOKEN_COOKIE_KEY, { default: () => null })
     const toast = useToast()
+    const config = useRuntimeConfig()
     /** 各端声明自己的登录页（没配就只提示 + 触发 hook，由宿主接管） */
-    const loginPath = String(useRuntimeConfig().public.loginPath || '')
+    const loginPath = String(config.public.loginPath || '')
+    // SSR 优先走服务间网络。浏览器请求与公开资源 URL 始终使用公网地址。
+    const apiBase = (import.meta.server && config.apiBaseInternal) || config.public.apiBase
+    // 入口 Nginx 重写 X-Real-IP。SSR 访问分享页时只转发这一个值，不透传原始转发链。
+    const visitorIp = import.meta.server && config.apiBaseInternal && useRequestHeader('x-real-ip')
 
     async function handleApiError(error: NormalizedApiError, level: { silent?: boolean; errorPolicy?: string }) {
       if (level.silent || level.errorPolicy === 'manual') {
@@ -79,10 +84,11 @@ export default defineNuxtPlugin({
     }
 
     const $api = $fetch.create({
-      baseURL: String(useRuntimeConfig().public.apiBase || '').replace(/\/$/, ''),
+      baseURL: String(apiBase || '').replace(/\/$/, ''),
 
       onRequest({ options }) {
         const headers = new Headers(options.headers)
+        if (visitorIp) headers.set('x-forwarded-for', visitorIp)
         Object.entries(buildRequestHeaders({ token: tokenRef.value })).forEach(([key, value]) => {
           headers.set(key, value)
         })

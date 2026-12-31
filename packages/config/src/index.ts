@@ -228,6 +228,8 @@ export function defineRsNuxtConfig(options: RsNuxtOptions, overrides: RsNuxtConf
     compatibilityDate: '2025-01-01',
 
     runtimeConfig: {
+      // 仅供 Nitro 使用，部署时由 NUXT_API_BASE_INTERNAL 覆盖。空值沿用公开地址。
+      apiBaseInternal: '',
       public: {
         // ⚠️ 保留原有的 `process.env` 读取方式，本卡只做"搬家"、不改语义。
         //    （Nuxt 自身的 `NUXT_PUBLIC_*` 覆盖机制与这里是重复的，属独立发现，另轮处理。）

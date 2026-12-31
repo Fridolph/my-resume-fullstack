@@ -48,6 +48,15 @@ describe('serializers.req：白名单，凭据根本不进日志', () => {
   })
 })
 
+describe('反代后的请求日志', () => {
+  it('保留路径定位信息，不记录查询参数与分享凭据', () => {
+    const serialize = build().serializers?.req as (request: unknown) => Record<string, unknown>
+    expect(serialize({ url: '/api/share/private-value/pdf?download=1' }).url).toBe('/api/share/[redacted]/pdf')
+    expect(serialize({ url: '/share/private-value' }).url).toBe('/share/[redacted]')
+    expect(serialize({ url: '/api/shares?name=private-value' }).url).toBe('/api/shares')
+  })
+})
+
 describe('genReqId：只读不生成', () => {
   it('返回既有 traceId，并把同一个值写回请求（幂等 → 无第二生成处）', () => {
     const options = build()

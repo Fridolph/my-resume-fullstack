@@ -1,0 +1,116 @@
+# 独立生产栈。ECS 只加载已构建镜像，不挂载源码，不发布数据库端口。
+name: my-resume-fullstack-ecs
+
+x-runtime: &runtime # 连一次性迁移容器也只用已核对的镜像，兼容尚无 run --pull 参数的 Compose。
+  pull_policy: never
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: '3'
+
+x-check: &check
+  interval: 15s
+  timeout: 6s
+  retries: 5
+  start_period: 30s
+
+x-nuxt: &nuxt
+  NODE_ENV: production
+  NUXT_API_BASE_INTERNAL: http://server:4049/api
+  NUXT_PUBLIC_API_BASE: https://${API_HOST:?请设置 API_HOST}/api
+
+services:
+  db:
+    <<: *runtime
+    image: ${POSTGRES_IMAGE:-postgres:18}
+    environment:
+      POSTGRES_DB: resume
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请设置独立的数据库管理口令}
+      RESUME_DB_PASSWORD: ${RESUME_DB_PASSWORD:?请设置应用数据库口令}
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./init-db.sql:/docker-entrypoint-initdb.d/10-resume.sql:ro
+    networks: [data]
+    healthcheck:
+      <<: *check
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'resume']
+
+  server:
+    <<: *runtime
+    image: ${IMAGE_PREFIX:?请设置 IMAGE_PREFIX}-server:${IMAGE_TAG:?请指定部署版本}
+    init: true
+    shm_size: 512mb
+    # 使用对应 Playwright 版本的官方策略，仅 API 需要 Chromium 创建沙箱。
+    security_opt:
+      - seccomp=./playwright.seccomp
+    environment:
+      NODE_ENV: production
+      PORT: '4049'
+      DATABASE_URL: postgresql://resume:${RESUME_DB_PASSWORD:?}@db:5432/resume
+      JWT_SECRET: ${JWT_SECRET:?请设置 JWT_SECRET}
+      CORS_ORIGINS: https://${WEB_HOST:?请设置 WEB_HOST},https://${ADMIN_HOST:?请设置 ADMIN_HOST}
+      RESUME_SITE_OWNER_ID: ${RESUME_SITE_OWNER_ID:-}
+      TRUST_PROXY_HOPS: '1'
+    volumes:
+      - uploads:/app/apps/server/static/upload
+    ports:
+      - '127.0.0.1:${API_PORT:-4049}:4049'
+    networks: [default, data]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      <<: *check
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4049/api/health').then(r=>r.json()).then(v=>process.exit(v.data?.status==='ok'?0:1)).catch(()=>process.exit(1))"
+
+  web:
+    <<: *runtime
+    image: ${IMAGE_PREFIX:?}-web:${IMAGE_TAG:?}
+    init: true
+    ports:
+      - '127.0.0.1:${WEB_PORT:-4041}:4041'
+    environment: *nuxt
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      <<: *check
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4041/my-resumes',{redirect:'manual'}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"
+
+  admin:
+    <<: *runtime
+    image: ${IMAGE_PREFIX:?}-admin:${IMAGE_TAG:?}
+    init: true
+    ports:
+      - '127.0.0.1:${ADMIN_PORT:-4047}:4047'
+    environment:
+      <<: *nuxt
+      NUXT_PUBLIC_WEB_ORIGIN: https://${WEB_HOST:?}
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      <<: *check
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4047/login',{redirect:'manual'}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  postgres:
+  uploads:

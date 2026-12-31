@@ -50,7 +50,7 @@ export class PermissionSyncCheck implements OnApplicationBootstrap {
 
       this.logger.warn(
         `权限键未同步：代码里有 ${missing.length} 个键库中没有 —— ${missing.join(', ')}。` +
-          '受影响角色会**缺少对应权限**（表现为 403）。修复：pnpm --filter @rs/server db:seed',
+          '受影响角色可能返回 403。请核对目标库并同步缺失权限，生产库禁止运行开发 seed。',
       )
     } catch (error) {
       // 自检本身不该成为启动失败的来源（比如库还没起来）

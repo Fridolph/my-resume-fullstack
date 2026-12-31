@@ -22,6 +22,9 @@ async function bootstrap() {
   // 避免各处直接摸 process.env —— 那样校验形同虚设
   const config = app.get(ConfigService)
 
+  // 只在回环端口后的受控反代部署中开启。入口必须重写转发头，防止限流按代理地址合并。
+  if (config.get<number>('TRUST_PROXY_HOPS') === 1) app.set('trust proxy', 1)
+
   app.setGlobalPrefix('api')
 
   /**

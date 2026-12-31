@@ -14,6 +14,14 @@ import { validateEnv } from '../env.validation'
  */
 
 describe('validateEnv 的登录限流策略', () => {
+  it('默认直连，只有明确配置时才信任单层反代', () => {
+    expect(validateEnv({ NODE_ENV: 'test' }).TRUST_PROXY_HOPS).toBe(0)
+    expect(validateEnv({ NODE_ENV: 'test', TRUST_PROXY_HOPS: '1' }).TRUST_PROXY_HOPS).toBe(1)
+    for (const value of ['true', '*', '2', '-1']) {
+      expect(() => validateEnv({ NODE_ENV: 'test', TRUST_PROXY_HOPS: value })).toThrow(/TRUST_PROXY_HOPS/)
+    }
+  })
+
   it('默认 5 次 / 60 秒（毫秒 60000）', () => {
     const env = validateEnv({ NODE_ENV: 'test' })
     expect(env.LOGIN_THROTTLE_LIMIT).toBe(5)

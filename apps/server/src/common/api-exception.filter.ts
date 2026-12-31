@@ -3,6 +3,7 @@ import { createApiErrorBody } from '@rs/common'
 import { Prisma } from '../generated/prisma/client'
 import type { Request, Response } from 'express'
 import { API_ERROR_CODES, inferErrorCode } from './error-codes'
+import { logRequestPath } from './logging.config'
 
 /**
  * 全局异常过滤器 —— **只有一个 `@Catch()`**。
@@ -24,13 +25,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const request = context.getRequest<Request>()
     const { status, message, errorCode } = describeException(exception)
     const traceId = request.traceId
-    const where = `[${traceId ?? '-'}] ${request.method} ${request.url} → ${status}`
+    const where = `[${traceId ?? '-'}] ${request.method} ${logRequestPath(request.url)} → ${status}`
 
-    // 5xx 是"我们这边的问题"，要带堆栈；4xx 是调用方的问题，记一行足够 —— 否则日志会被 401 淹没
+    // Nest 的 404 文案会重复原始 URL。日志只写稳定错误码，避免从文案再次带出分享凭据。
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(`${where} ${message}`, exception instanceof Error ? exception.stack : undefined)
+      this.logger.error(`${where} ${errorCode}`, exception instanceof Error ? exception.stack : undefined)
     } else {
-      this.logger.warn(`${where} ${message}`)
+      this.logger.warn(`${where} ${errorCode}`)
     }
 
     // 用 originalUrl：request.url 在 setGlobalPrefix('api') 下不含前缀，

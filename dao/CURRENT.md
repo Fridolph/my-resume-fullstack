@@ -1,5 +1,7 @@
 # 当前关键任务
 
+- [`DAO-080` ECS 三端镜像部署](./tasks/DAO-080-ECS三端镜像部署.md) · `review-ready` · [#90](https://github.com/Fridolph/my-resume-fullstack/issues/90)
+
 基础产品逐项推进见 [Issue 索引](../docs/dev/15_基础产品完善_Issue与推进顺序.md)。
 
 - [`DAO-038` 公开站展示与发布](./tasks/DAO-038-公开站展示与发布.md) —— `self-tested`（**当前主线**；已实现并机器验证，待 Owner 桌面/移动端意图验收）：`/` 公开默认简历、`/resume/:id` 公开指定简历、作者侧整体迁到 `/my-resumes`、后端两个 `@Public()` 只读接口。**发布口径**：本轮"发布 = 能在 web 端被访问"，`isDefault`（★）即信号，**不做快照**。同轮附带：web 富文本工具栏、admin 自定义模块 CURD、admin 基础模块折叠面板。
